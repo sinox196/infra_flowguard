@@ -1,0 +1,8 @@
+{
+  "name": "Automotive Engineering Assistant",
+  "description": "An AI-powered assistant for automotive engineering tasks, using custom LLM models for Automotive Ethernet and other domain insights.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
