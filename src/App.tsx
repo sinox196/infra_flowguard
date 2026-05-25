@@ -29,12 +29,7 @@ import {
   Filter,
   Calendar,
   Archive,
-  ArrowRight,
-  MessagesSquare,
-  Sparkles,
-  Send,
-  User,
-  Bot
+  ArrowRight
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { GoogleGenAI } from "@google/genai";
@@ -44,14 +39,13 @@ import { SprintPlanning } from './components/SprintPlanning';
 import { clsx, type ClassValue } from 'clsx';
 import { twMerge } from 'tailwind-merge';
 import { 
-  LineChart, Line, AreaChart, Area, BarChart, Bar, ComposedChart,
+  LineChart, Line, AreaChart, Area, BarChart, Bar, 
   PieChart, Pie, Cell, XAxis, YAxis, CartesianGrid, 
   Tooltip, ResponsiveContainer, Legend, ScatterChart, Scatter, ZAxis 
 } from 'recharts';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import axios from 'axios';
-import { AIAssistantView } from './components/AIAssistantView';
 
 // Utility for Tailwind classes
 function cn(...inputs: ClassValue[]) {
@@ -554,7 +548,7 @@ export default function App() {
     return getSprints(issue).map(s => s.name);
   };
 
-  const [view, setView] = useState<'dashboard' | 'carryover' | 'backlog' | 'estimation' | 'old' | 'settings' | 'tef_metrics' | 'sprint_explorer' | 'sprint_planning' | 'pi_planning' | 'ai_assistant'>('dashboard');
+  const [view, setView] = useState<'dashboard' | 'carryover' | 'backlog' | 'estimation' | 'old' | 'settings' | 'tef_metrics' | 'sprint_explorer' | 'sprint_planning' | 'pi_planning'>('dashboard');
   const [stickyMetric, setStickyMetric] = useState<{ month: string; issues: JiraIssue[]; type: string } | null>(null);
   const [config, setConfig] = useState<JiraConfig | null>(() => {
     const saved = localStorage.getItem('jira_config');
@@ -1766,15 +1760,6 @@ export default function App() {
           <SidebarItem active={view === 'tef_metrics'} onClick={() => setView('tef_metrics')} icon={BarChartIcon} label={`${selectedProject.label} Metrics`} expanded={isSidebarOpen} />
           <SidebarItem active={view === 'pi_planning'} onClick={() => setView('pi_planning')} icon={BrainCircuit} label="PI Planning Metrics" expanded={isSidebarOpen} />
           
-          <div className="h-px bg-slate-700/50 my-2 mx-2"></div>
-          <SidebarItem 
-            active={view === 'ai_assistant'} 
-            onClick={() => setView('ai_assistant')} 
-            icon={Sparkles} 
-            label="AI Engineering Assist" 
-            expanded={isSidebarOpen} 
-          />
-          
           {config?.role === 'admin' && (
             <>
               <SidebarItem active={view === 'sprint_explorer'} onClick={() => setView('sprint_explorer')} icon={Layers} label="Sprint Explorer" expanded={isSidebarOpen} />
@@ -1811,7 +1796,6 @@ export default function App() {
             {view === 'pi_planning' && <BrainCircuit size={20} className="text-blue-600" />}
             {view === 'sprint_explorer' && <Layers size={20} className="text-blue-600" />}
             {view === 'sprint_planning' && <Calendar size={20} className="text-blue-600" />}
-            {view === 'ai_assistant' && <Sparkles size={20} className="text-blue-600" />}
             {view === 'settings' && <Settings size={20} className="text-blue-600" />}
             <h2 id="view-title" className="text-lg font-bold text-slate-800 capitalize tracking-tight">
               {view === 'tef_metrics' ? `${selectedProject.label} Metrics` : 
@@ -1822,7 +1806,6 @@ export default function App() {
                view === 'dashboard' ? 'Dashboard' :
                view === 'sprint_planning' ? 'Sprint Planning' :
                view === 'settings' ? 'Connection Settings' :
-               view === 'ai_assistant' ? 'AI Engineering Assistant' :
                view === 'old' ? 'Old ticket' : view.replace('_', ' ')}
             </h2>
           </div>
@@ -2276,209 +2259,271 @@ export default function App() {
         )}
         
         {view === 'tef_metrics' && (
-            <div className="space-y-12 pb-20">
-              {/* Sticky Filter Bar */}
-              <div className="sticky top-0 z-40 bg-white/80 backdrop-blur-md border-b border-slate-200 -mx-8 px-8 py-4 shadow-sm">
-                <div className="max-w-7xl mx-auto flex flex-wrap items-center gap-6">
-                  <div className="flex items-center gap-3">
-                    <div className="w-10 h-10 rounded-xl bg-blue-50 flex items-center justify-center text-blue-600">
-                      <Calendar size={20} />
-                    </div>
-                    <div className="flex flex-col">
-                      <span className="text-[9px] font-black text-slate-400 uppercase tracking-widest">Global Month</span>
-                      <select 
-                        value={tefGlobalMonth} 
-                        onChange={(e) => setTefGlobalMonth(e.target.value)}
-                        className="bg-transparent border-none text-[11px] font-bold uppercase p-0 outline-none focus:ring-0 cursor-pointer text-slate-700"
-                      >
-                        <option value="All">All Time</option>
-                        {Array.from(new Set(allIssues.map(i => {
-                          const resDate = i.fields.resolutiondate || (i.fields.status?.statusCategory?.name === 'Done' ? i.fields.updated : null);
-                          const d = new Date(resDate || i.fields.updated);
-                          return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
-                        }))).sort().reverse().map(month => (
-                          <option key={month} value={month}>{month}</option>
-                        ))}
-                      </select>
-                    </div>
+            <div className="space-y-6">
+              <div className="flex flex-wrap items-center gap-6 bg-white p-4 rounded-2xl border border-slate-200 shadow-sm">
+                <div className="flex items-center gap-3">
+                  <div className="w-10 h-10 rounded-xl bg-blue-50 flex items-center justify-center text-blue-600">
+                    <Calendar size={20} />
                   </div>
-                  
-                  <div className="h-10 w-px bg-slate-100 hidden sm:block"></div>
-                  
-                  <div className="flex items-center gap-3">
-                    <div className="flex flex-col">
-                      <span className="text-[9px] font-black text-slate-400 uppercase tracking-widest leading-none mb-1">Date Range</span>
-                      <div className="flex items-center gap-2">
-                        <input 
-                          type="date" 
-                          value={tefStartDate} 
-                          onChange={(e) => setTefStartDate(e.target.value)}
-                          className="bg-slate-50 border border-slate-200 text-[10px] font-bold p-1 rounded-lg outline-none focus:ring-1 focus:ring-blue-500 text-slate-700"
-                        />
-                        <span className="text-slate-300">→</span>
-                        <input 
-                          type="date" 
-                          value={tefEndDate} 
-                          onChange={(e) => setTefEndDate(e.target.value)}
-                          className="bg-slate-50 border border-slate-200 text-[10px] font-bold p-1 rounded-lg outline-none focus:ring-1 focus:ring-blue-500 text-slate-700"
-                        />
-                      </div>
-                    </div>
+                  <div className="flex flex-col">
+                    <span className="text-[9px] font-black text-slate-400 uppercase tracking-widest">Global Month</span>
+                    <select 
+                      value={tefGlobalMonth} 
+                      onChange={(e) => setTefGlobalMonth(e.target.value)}
+                      className="bg-transparent border-none text-[11px] font-bold uppercase p-0 outline-none focus:ring-0 cursor-pointer text-slate-700"
+                    >
+                      <option value="All">All Time</option>
+                      {/* Using unique months from allIssues instead of derived resolvedByPriorityData to ensure all months are available */}
+                      {Array.from(new Set(allIssues.map(i => {
+                        const resDate = i.fields.resolutiondate || (i.fields.status?.statusCategory?.name === 'Done' ? i.fields.updated : null);
+                        const d = new Date(resDate || i.fields.updated);
+                        return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+                      }))).sort().reverse().map(month => (
+                        <option key={month} value={month}>{month}</option>
+                      ))}
+                    </select>
                   </div>
+                </div>
+                
+                <div className="h-10 w-px bg-slate-100 hidden sm:block"></div>
+                
+                <div className="flex items-center gap-3">
+                  <div className="flex flex-col">
+                    <span className="text-[9px] font-black text-slate-400 uppercase tracking-widest leading-none mb-1">Start Date</span>
+                    <input 
+                      type="date" 
+                      value={tefStartDate} 
+                      onChange={(e) => setTefStartDate(e.target.value)}
+                      className="bg-slate-50 border border-slate-200 text-[11px] font-bold p-1 rounded-lg outline-none focus:ring-1 focus:ring-blue-500 text-slate-700"
+                    />
+                  </div>
+                </div>
 
-                  <div className="ml-auto flex items-center gap-4">
-                     {(tefStartDate || tefEndDate || tefGlobalMonth !== 'All') && (
-                       <button 
-                         onClick={() => { setTefStartDate(''); setTefEndDate(''); setTefGlobalMonth('All'); }}
-                         className="text-[10px] font-black text-blue-600 hover:text-blue-700 uppercase tracking-widest py-2 px-3 rounded-lg hover:bg-blue-50 transition-all flex items-center gap-2"
-                       >
-                         <RefreshCw size={12} /> Reset Timeline
-                       </button>
-                     )}
-                     <div className="text-[9px] font-black text-slate-400 uppercase tracking-widest bg-slate-100 px-3 py-1.5 rounded-full border border-slate-200">
-                       {tefFilteredIssues.length} Matches in Timeline
-                     </div>
+                <div className="flex items-center gap-3">
+                  <div className="flex flex-col">
+                    <span className="text-[9px] font-black text-slate-400 uppercase tracking-widest leading-none mb-1">End Date</span>
+                    <input 
+                      type="date" 
+                      value={tefEndDate} 
+                      onChange={(e) => setTefEndDate(e.target.value)}
+                      className="bg-slate-50 border border-slate-200 text-[11px] font-bold p-1 rounded-lg outline-none focus:ring-1 focus:ring-blue-500 text-slate-700"
+                    />
                   </div>
+                </div>
+
+                <div className="ml-auto flex items-center gap-4">
+                   {(tefStartDate || tefEndDate || tefGlobalMonth !== 'All') && (
+                     <button 
+                       onClick={() => { setTefStartDate(''); setTefEndDate(''); setTefGlobalMonth('All'); }}
+                       className="text-[10px] font-black text-blue-600 hover:text-blue-700 uppercase tracking-widest py-2 px-3 rounded-lg hover:bg-blue-50 transition-all flex items-center gap-2"
+                     >
+                       <RefreshCw size={12} /> Reset Timeline
+                     </button>
+                   )}
+                   <div className="text-[9px] font-black text-slate-400 uppercase tracking-widest bg-slate-100 px-3 py-1.5 rounded-full border border-slate-200">
+                     {tefFilteredIssues.length} Matches in Timeline
+                   </div>
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-7 gap-4 bg-white p-6 rounded-3xl border border-slate-200 shadow-sm transition-all items-end">
+              <div className="grid grid-cols-2 lg:grid-cols-7 gap-4 bg-white p-4 rounded-xl border border-slate-200 shadow-sm transition-all items-end">
                 <MultiSelectFilter 
-                  label="No Regression" 
+                  label="No Regression Filter" 
                   options={TEF_COMPONENTS} 
                   selected={noRegComp} 
                   onChange={setNoRegComp} 
                 />
                 <MultiSelectFilter 
-                  label="Rejected" 
+                  label="Rejected Filter" 
                   options={TEF_COMPONENTS} 
                   selected={rejComp} 
                   onChange={setRejComp} 
                 />
                 <MultiSelectFilter 
-                  label="Confirmed" 
+                  label="Confirmed Filter" 
                   options={TEF_COMPONENTS} 
                   selected={confRegComp} 
                   onChange={setConfRegComp} 
                 />
                 <MultiSelectFilter 
-                  label="Potential" 
+                  label="Potential Filter" 
                   options={TEF_COMPONENTS} 
                   selected={potRegComp} 
                   onChange={setPotRegComp} 
                 />
                 <MultiSelectFilter 
-                  label="Res vs Created" 
+                  label="Res vs Created Filter" 
                   options={TEF_COMPONENTS} 
                   selected={resCreatedComp} 
                   onChange={setResCreatedComp} 
                 />
                 <MultiSelectFilter 
-                  label="By Priority" 
+                  label="Res by Priority Filter" 
                   options={TEF_COMPONENTS} 
                   selected={resPriorityComp} 
                   onChange={setResPriorityComp} 
                 />
                 <MultiSelectFilter 
-                  label="By Type" 
+                  label="Res by Issue Types Filter" 
                   options={TEF_COMPONENTS} 
                   selected={resIssueTypeComp} 
                   onChange={setResIssueTypeComp} 
                 />
               </div>
-                     {/* Section 1: Regression Rate */}
-              <section className="bg-amber-50/30 p-8 rounded-[2rem] border border-amber-100 shadow-sm transition-all hover:shadow-md">
-                <div className="flex items-center gap-4 mb-8">
-                  <div className="w-12 h-12 bg-amber-100 text-amber-600 rounded-2xl flex items-center justify-center border border-amber-200">
-                    <AlertOctagon size={24} />
-                  </div>
-                  <div>
-                    <h2 className="text-2xl font-black text-slate-800 tracking-tight leading-none mb-1">Regression Rate</h2>
-                    <p className="text-[10px] font-black text-amber-500 uppercase tracking-widest leading-none">Security & Stability Infrastructure Performance</p>
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-12 gap-8">
-                  {/* Top Row: Confirmed and Potential Regression side-by-side */}
-                  <div className="col-span-12 md:col-span-6 bg-white p-6 rounded-3xl border border-slate-200 shadow-sm">
-                    <h4 className="text-[11px] font-black text-slate-400 uppercase tracking-widest mb-6 flex items-center gap-2 border-b border-slate-50 pb-4">
-                      <AlertOctagon size={14} className="text-red-500" /> Confirmed Regression
-                    </h4>
-                    <ResponsiveContainer width="100%" height={220}>
-                      <AreaChart data={confirmedBreakdown}>
-                        <defs>
-                          <linearGradient id="colorReg" x1="0" y1="0" x2="0" y2="1">
-                            <stop offset="5%" stopColor="#EF4444" stopOpacity={0.8}/>
-                            <stop offset="95%" stopColor="#EF4444" stopOpacity={0}/>
-                          </linearGradient>
-                        </defs>
-                        <XAxis dataKey="month" fontSize={9} axisLine={false} tickLine={false} />
-                        <YAxis fontSize={9} axisLine={false} tickLine={false} />
-                        <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#F1F5F9" />
-                        <Tooltip content={<CustomMetricTooltip config={config} />} />
-                        <Area 
-                          type="monotone" 
-                          dataKey="count" 
-                          stroke="#EF4444" 
-                          strokeWidth={3}
-                          fillOpacity={1} 
-                          fill="url(#colorReg)" 
-                          className="cursor-pointer"
+              
+              <Card title={`${selectedProject.label} Strategic Metrics Performance`}>
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
+                   <div>
+                     <h4 className="text-sm font-bold text-slate-600 mb-4 flex items-center gap-2">
+                       <ArrowDown size={16} className="text-emerald-500" /> No Regression Tickets (Monthly)
+                      </h4>
+                      <ResponsiveContainer width="100%" height={250}>
+                        <BarChart 
+                          data={noRegressionBreakdown}
+                        >
+                          <CartesianGrid strokeDasharray="3 3" vertical={false} />
+                          <XAxis dataKey="month" fontSize={10} />
+                          <YAxis fontSize={10} />
+                          <Tooltip content={<CustomMetricTooltip config={config} />} />
+                          <Bar 
+                            dataKey="count" 
+                            fill="#10B981" 
+                            radius={[4, 4, 0, 0]} 
+                            className="cursor-pointer"
+                            onClick={(data) => {
+                              if (data && data.issues) {
+                                setStickyMetric({ ...data, type: 'No Regression' });
+                              }
+                            }}
+                          />
+                        </BarChart>
+                     </ResponsiveContainer>
+                   </div>
+                   <div>
+                     <h4 className="text-sm font-bold text-slate-600 mb-4 flex items-center gap-2">
+                       <XCircle size={16} className="text-zinc-500" /> Rejected Tickets (Monthly)
+                     </h4>
+                     <ResponsiveContainer width="100%" height={250}>
+                       <BarChart 
+                        data={rejectedBreakdown}
+                       >
+                         <CartesianGrid strokeDasharray="3 3" vertical={false} />
+                         <XAxis dataKey="month" fontSize={10} />
+                         <YAxis fontSize={10} />
+                         <Tooltip content={<CustomMetricTooltip config={config} />} />
+                         <Bar 
+                           dataKey="count" 
+                           fill="#71717A" 
+                           radius={[4, 4, 0, 0]} 
+                           className="cursor-pointer"
+                           onClick={(data: any) => {
+                             if (data && data.issues) {
+                               setStickyMetric({ ...data, type: 'Rejected' });
+                             }
+                           }}
+                         />
+                       </BarChart>
+                     </ResponsiveContainer>
+                   </div>
+                   <div>
+                     <h4 className="text-sm font-bold text-slate-600 mb-4 flex items-center gap-2">
+                       <AlertOctagon size={16} className="text-red-500" /> Confirmed Regression (Monthly)
+                     </h4>
+                     <ResponsiveContainer width="100%" height={250}>
+                        <AreaChart 
+                          data={confirmedBreakdown}
                           onClick={(data: any) => {
-                            if (data && data.issues) setStickyMetric({ ...data, type: 'Confirmed Regression' });
+                            const index = data?.activeTooltipIndex;
+                            const payload = data?.activePayload?.[0]?.payload;
+                            
+                            if (index !== undefined && index >= 0) {
+                              const item = confirmedBreakdown[index];
+                              if (item) setStickyMetric({ ...item, type: 'Confirmed Regression' });
+                            } else if (payload && payload.issues) {
+                               setStickyMetric({ ...payload, type: 'Confirmed Regression' });
+                            }
                           }}
-                        />
-                      </AreaChart>
-                    </ResponsiveContainer>
-                  </div>
-
-                  <div className="col-span-12 md:col-span-6 bg-white p-6 rounded-3xl border border-slate-200 shadow-sm">
-                    <h4 className="text-[11px] font-black text-slate-400 uppercase tracking-widest mb-6 flex items-center gap-2 border-b border-slate-50 pb-4">
-                      <HelpCircle size={14} className="text-amber-500" /> Potential Regression
-                    </h4>
-                    <ResponsiveContainer width="100%" height={220}>
-                      <AreaChart data={potentialBreakdown}>
-                        <defs>
-                          <linearGradient id="colorPot" x1="0" y1="0" x2="0" y2="1">
-                            <stop offset="5%" stopColor="#F59E0B" stopOpacity={0.8}/>
-                            <stop offset="95%" stopColor="#F59E0B" stopOpacity={0}/>
-                          </linearGradient>
-                        </defs>
-                        <XAxis dataKey="month" fontSize={9} axisLine={false} tickLine={false} />
-                        <YAxis fontSize={9} axisLine={false} tickLine={false} />
-                        <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#F1F5F9" />
-                        <Tooltip content={<CustomMetricTooltip config={config} />} />
-                        <Area 
-                          type="monotone" 
-                          dataKey="count" 
-                          stroke="#F59E0B" 
-                          strokeWidth={3}
-                          fillOpacity={1} 
-                          fill="url(#colorPot)" 
-                          className="cursor-pointer"
+                        >
+                          <defs>
+                            <linearGradient id="colorReg" x1="0" y1="0" x2="0" y2="1">
+                              <stop offset="5%" stopColor="#DC2626" stopOpacity={0.8}/>
+                              <stop offset="95%" stopColor="#DC2626" stopOpacity={0}/>
+                            </linearGradient>
+                          </defs>
+                          <XAxis dataKey="month" fontSize={10} />
+                          <YAxis fontSize={10} />
+                          <CartesianGrid strokeDasharray="3 3" vertical={false} />
+                          <Tooltip content={<CustomMetricTooltip config={config} />} />
+                          <Area 
+                            type="monotone" 
+                            dataKey="count" 
+                            stroke="#DC2626" 
+                            fillOpacity={1} 
+                            fill="url(#colorReg)" 
+                            className="cursor-pointer"
+                          />
+                        </AreaChart>
+                     </ResponsiveContainer>
+                   </div>
+                   <div>
+                     <h4 className="text-sm font-bold text-slate-600 mb-4 flex items-center gap-2">
+                       <HelpCircle size={16} className="text-orange-500" /> Potential Regression (Monthly)
+                     </h4>
+                     <ResponsiveContainer width="100%" height={250}>
+                        <AreaChart 
+                          data={potentialBreakdown}
                           onClick={(data: any) => {
-                            if (data && data.issues) setStickyMetric({ ...data, type: 'Potential Regression' });
+                            const index = data?.activeTooltipIndex;
+                            const payload = data?.activePayload?.[0]?.payload;
+                            
+                            if (index !== undefined && index >= 0) {
+                              const item = potentialBreakdown[index];
+                              if (item) setStickyMetric({ ...item, type: 'Potential Regression' });
+                            } else if (payload && payload.issues) {
+                               setStickyMetric({ ...payload, type: 'Potential Regression' });
+                            }
                           }}
-                        />
-                      </AreaChart>
-                    </ResponsiveContainer>
-                  </div>
-
-                  {/* Middle Row: Reproducibility Distribution (4 cols) and MTF ISD (8 cols) */}
-                  <div className="col-span-12 lg:col-span-4 bg-white p-6 rounded-3xl border border-slate-200 shadow-sm flex flex-col">
-                    <h4 className="text-[11px] font-black text-slate-400 uppercase tracking-widest mb-6 flex items-center gap-2 border-b border-slate-50 pb-4">
-                      <Shield size={14} className="text-blue-500" /> Reproducibility Distribution
-                    </h4>
-                    <div className="flex-1 flex flex-col items-center justify-center">
-                      <div className="w-full h-[200px]">
-                        <ResponsiveContainer width="100%" height={100}>
+                        >
+                          <defs>
+                            <linearGradient id="colorPot" x1="0" y1="0" x2="0" y2="1">
+                              <stop offset="5%" stopColor="#F59E0B" stopOpacity={0.8}/>
+                              <stop offset="95%" stopColor="#F59E0B" stopOpacity={0}/>
+                            </linearGradient>
+                          </defs>
+                          <XAxis dataKey="month" fontSize={10} />
+                          <YAxis fontSize={10} />
+                          <CartesianGrid strokeDasharray="3 3" vertical={false} />
+                          <Tooltip content={<CustomMetricTooltip config={config} />} />
+                          <Area 
+                            type="monotone" 
+                            dataKey="count" 
+                            stroke="#F59E0B" 
+                            fillOpacity={1} 
+                            fill="url(#colorPot)" 
+                            className="cursor-pointer"
+                          />
+                        </AreaChart>
+                     </ResponsiveContainer>
+                   </div>
+                    <div className="bg-slate-50/50 p-6 rounded-2xl border border-slate-100 shadow-inner">
+                      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-6">
+                        <h4 className="text-sm font-bold text-slate-600 flex items-center gap-2">
+                          <Shield size={16} className="text-blue-600" /> Reproducibility (All Tickets) Distribution
+                        </h4>
+                        <div className="text-[10px] font-bold text-slate-400 bg-white px-3 py-1 rounded-full border border-slate-100">
+                          {tefGlobalMonth === 'All' ? 'Full Range' : tefGlobalMonth}
+                        </div>
+                      </div>
+                      
+                      <div className="h-[350px] w-full">
+                        <ResponsiveContainer width="100%" height="100%">
                           <PieChart>
                             <Pie
                               data={reproducibilityPieData.data}
                               cx="50%"
-                              cy="50%"
-                              innerRadius={60}
-                              outerRadius={85}
+                              cy="45%"
+                              innerRadius={70}
+                              outerRadius={105}
                               paddingAngle={5}
                               dataKey="value"
                               nameKey="name"
@@ -2495,207 +2540,139 @@ export default function App() {
                               }}
                             >
                               {reproducibilityPieData.data.map((entry, index) => (
-                                <Cell key={`cell-repro-${index}`} fill={entry.fill} strokeWidth={0} />
+                                <Cell 
+                                  key={`cell-repro-${index}`} 
+                                  fill={entry.fill} 
+                                  strokeWidth={0}
+                                  className="transition-all duration-300 hover:opacity-80"
+                                />
                               ))}
                             </Pie>
                             <Tooltip content={(props: any) => {
                               if (props.active && props.payload && props.payload.length) {
                                 const data = props.payload[0].payload;
                                 return (
-                                  <div className="bg-slate-900 border border-slate-700 p-2 rounded-lg shadow-2xl text-slate-200 text-[10px]">
-                                    <p className="font-black uppercase tracking-widest text-slate-500 mb-1">{data.name}</p>
-                                    <p className="font-bold">{data.value} Tickets ({(props.payload[0].percent * 100).toFixed(1)}%)</p>
+                                  <div className="bg-slate-900 border border-slate-700 p-3 rounded-xl shadow-2xl text-slate-200 min-w-[180px]">
+                                    <div className="flex justify-between items-center mb-2 gap-4">
+                                      <p className="text-[10px] font-bold text-slate-500 uppercase tracking-widest leading-tight">{data.name}</p>
+                                      <div className="w-1.5 h-1.5 rounded-full bg-blue-500 animate-pulse shrink-0" />
+                                    </div>
+                                    <div className="flex items-center justify-between gap-4">
+                                      <span className="text-sm font-black text-white">{data.value} Tickets</span>
+                                      <span className="text-[10px] text-slate-400 font-medium">({((data.value / reproducibilityPieData.data.reduce((acc, curr) => acc + curr.value, 0)) * 100).toFixed(1)}%)</span>
+                                    </div>
+                                    <div className="mt-2 pt-2 border-t border-slate-800 text-[9px] text-blue-400 font-bold italic">
+                                      Click slice to explore tickets
+                                    </div>
                                   </div>
                                 );
                               }
                               return null;
                             }} />
+                            <Legend 
+                              wrapperStyle={{ fontSize: '10px', paddingTop: '20px' }} 
+                              verticalAlign="bottom"
+                              iconType="circle"
+                            />
                           </PieChart>
                         </ResponsiveContainer>
                       </div>
-                      <div className="w-full mt-4 flex flex-wrap justify-center gap-3">
-                         {reproducibilityPieData.data.map((entry, index) => (
-                           <div key={index} className="flex items-center gap-2">
-                             <div className="w-2 h-2 rounded-full" style={{ backgroundColor: entry.fill }} />
-                             <span className="text-[9px] font-bold text-slate-500 uppercase tracking-tight">{entry.name}</span>
-                           </div>
-                         ))}
-                      </div>
                     </div>
-                  </div>
 
-                  <div className="col-span-12 lg:col-span-8 bg-white p-6 rounded-3xl border border-slate-200 shadow-sm">
-                    <h4 className="text-[11px] font-black text-slate-400 uppercase tracking-widest mb-6 flex items-center gap-2 border-b border-slate-50 pb-4">
-                      <BarChartIcon size={14} className="text-amber-600" /> MTF ISD Regressions
-                    </h4>
-                    <ResponsiveContainer width="100%" height={260}>
-                      <BarChart data={mtfIsdRegressionsTrendData.chartData}>
-                        <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#F1F5F9" />
-                        <XAxis dataKey="month" fontSize={9} axisLine={false} tickLine={false} />
-                        <YAxis fontSize={9} axisLine={false} tickLine={false} />
-                        <Tooltip content={<CustomMetricTooltip config={config} />} />
-                        <Legend iconType="circle" wrapperStyle={{ fontSize: '9px', paddingTop: '15px' }} />
-                        {mtfIsdRegressionsTrendData.categories.map((status, index) => (
-                          <Bar 
-                            key={status}
-                            dataKey={status}
-                            stackId="a"
-                            fill={getStatusColor(status, index)}
-                            onClick={(data: any) => {
-                              if (data && data.issues) {
-                                const statusIssues = data.issues.filter((i: JiraIssue) => i.fields.status?.name === status);
-                                setStickyMetric({ month: data.month, issues: statusIssues, type: `MTF ISD Regression: ${status}` });
-                              }
-                            }}
-                          />
-                        ))}
-                      </BarChart>
-                    </ResponsiveContainer>
-                  </div>
-
-                  <div className="col-span-12 bg-white p-6 rounded-3xl border border-slate-200 shadow-sm">
-                    <h4 className="text-[11px] font-black text-slate-400 uppercase tracking-widest mb-6 flex items-center gap-2 border-b border-slate-50 pb-4">
-                      <BarChartIcon size={14} className="text-zinc-600" /> IT ISD Regressions
-                    </h4>
-                    <ResponsiveContainer width="100%" height={260}>
-                      <BarChart data={itIsdRegressionsTrendData.chartData}>
-                        <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#F1F5F9" />
-                        <XAxis dataKey="month" fontSize={9} axisLine={false} tickLine={false} />
-                        <YAxis fontSize={9} axisLine={false} tickLine={false} />
-                        <Tooltip content={<CustomMetricTooltip config={config} />} />
-                        <Legend iconType="circle" wrapperStyle={{ fontSize: '9px', paddingTop: '15px' }} />
-                        {itIsdRegressionsTrendData.categories.map((status, index) => (
-                          <Bar 
-                            key={status}
-                            dataKey={status}
-                            stackId="a"
-                            fill={getStatusColor(status, index)}
-                            onClick={(data: any) => {
-                              if (data && data.issues) {
-                                const statusIssues = data.issues.filter((i: JiraIssue) => i.fields.status?.name === status);
-                                setStickyMetric({ month: data.month, issues: statusIssues, type: `IT ISD Regression: ${status}` });
-                              }
-                            }}
-                          />
-                        ))}
-                      </BarChart>
-                    </ResponsiveContainer>
-                  </div>
-                </div>
-              </section>
-
-              {/* Section 2: Rejection Rate */}
-              <section className="bg-slate-100/50 p-8 rounded-[2rem] border border-slate-200 shadow-sm">
-                <div className="flex items-center gap-4 mb-8">
-                  <div className="w-12 h-12 bg-white text-slate-600 rounded-2xl flex items-center justify-center border border-slate-200 shadow-sm">
-                    <XCircle size={24} />
-                  </div>
-                  <div>
-                    <h2 className="text-2xl font-black text-slate-800 tracking-tight leading-none mb-1">Rejection Rate</h2>
-                    <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest leading-none">Discarded Insights & Resolution Quality</p>
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-12 gap-8">
-                  <div className="col-span-12 md:col-span-6 bg-white p-6 rounded-3xl border border-slate-200 shadow-sm">
-                    <h4 className="text-[11px] font-black text-slate-400 uppercase tracking-widest mb-6 flex items-center gap-2 border-b border-slate-50 pb-4">
-                      <BarChartIcon size={14} className="text-zinc-500" /> Rejected Tickets
-                    </h4>
-                    <ResponsiveContainer width="100%" height={260}>
-                      <BarChart data={rejectedBreakdown} barSize={40}>
-                        <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#F1F5F9" />
-                        <XAxis dataKey="month" fontSize={9} axisLine={false} tickLine={false} />
-                        <YAxis fontSize={9} axisLine={false} tickLine={false} />
-                        <Tooltip content={<CustomMetricTooltip config={config} />} />
-                        <Bar 
-                          dataKey="count" 
-                          fill="#71717A" 
-                          radius={[6, 6, 0, 0]} 
-                          className="cursor-pointer"
-                          onClick={(data: any) => {
-                            if (data && data.issues) setStickyMetric({ ...data, type: 'Rejected' });
-                          }}
-                        />
-                      </BarChart>
-                    </ResponsiveContainer>
-                  </div>
-
-                  <div className="col-span-12 md:col-span-6 flex flex-col gap-6">
-                    <div className="bg-slate-900 text-white p-8 rounded-[2.5rem] shadow-xl relative overflow-hidden flex-1 group">
-                      <div className="absolute top-0 right-0 p-6 opacity-10 -mr-6 -mt-6 transition-transform group-hover:scale-110">
-                        <XCircle size={140} />
-                      </div>
-                      <div className="relative z-10 flex flex-col h-full justify-between">
-                        <div>
-                          <p className="text-[10px] font-black text-slate-500 uppercase tracking-[0.2em] mb-4">Rejection KPI Summary</p>
-                          <div className="flex items-baseline gap-2 mb-4">
-                            <h3 className="text-6xl font-black tracking-tighter">
-                              {rejectedBreakdown.length > 0 ? rejectedBreakdown[rejectedBreakdown.length - 1].count : 0}
-                            </h3>
-                            <span className="text-xs font-bold text-slate-500 uppercase tracking-widest">Rejected This Month</span>
-                          </div>
-                        </div>
-                        <div className="pt-6 border-t border-slate-800">
-                          <p className="text-sm text-slate-400 leading-relaxed font-medium">
-                            <span className="text-white font-black">
-                              {rejectedBreakdown.length > 0 ? ((rejectedBreakdown[rejectedBreakdown.length - 1].count / Math.max(1, tefFilteredIssues.length)) * 100).toFixed(1) : 0}%
-                            </span> of current timeline tickets were rejected. This indicates a high scrutiny level in infrastructure validation.
-                          </p>
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              </section>
-
-              {/* Section 3: Resolution Rate */}
-              <section className="bg-emerald-50/30 p-8 rounded-[2rem] border border-emerald-100 shadow-sm transition-all hover:shadow-md">
-                <div className="flex items-center gap-4 mb-8">
-                  <div className="w-12 h-12 bg-emerald-100 text-emerald-600 rounded-2xl flex items-center justify-center border border-emerald-200">
-                    <CheckCircle2 size={24} />
-                  </div>
-                  <div>
-                    <h2 className="text-2xl font-black text-slate-800 tracking-tight leading-none mb-1">Resolution Rate</h2>
-                    <p className="text-[10px] font-black text-emerald-500 uppercase tracking-widest leading-none">Operational Speed & Velocity Alignment</p>
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-12 gap-8">
-                  <div className="col-span-12 lg:col-span-8 bg-white p-6 rounded-3xl border border-slate-200 shadow-sm">
-                    <h4 className="text-[11px] font-black text-slate-400 uppercase tracking-widest mb-6 flex items-center gap-2 border-b border-slate-50 pb-4">
-                      <LineChartIcon size={14} className="text-blue-500" /> Resolved vs Created
-                    </h4>
-                    <ResponsiveContainer width="100%" height={320}>
-                      <ComposedChart data={resolvedVsCreatedData}>
-                        <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#F1F5F9" />
-                        <XAxis dataKey="month" fontSize={9} axisLine={false} tickLine={false} />
-                        <YAxis fontSize={9} axisLine={false} tickLine={false} />
-                        <Tooltip />
-                        <Legend iconType="circle" wrapperStyle={{ fontSize: '9px', paddingTop: '15px' }} />
-                        <Bar dataKey="created" fill="#3B82F6" barSize={30} radius={[4, 4, 0, 0]} name="Created" />
-                        <Line type="monotone" dataKey="resolved" stroke="#10B981" strokeWidth={3} dot={{ r: 5, fill: '#10B981', strokeWidth: 2, stroke: '#fff' }} activeDot={{ r: 7 }} name="Resolved" />
-                      </ComposedChart>
-                    </ResponsiveContainer>
-                  </div>
-
-                  <div className="col-span-12 lg:col-span-4 flex flex-col gap-6">
-                    <div className="bg-white p-6 rounded-3xl border border-slate-200 shadow-sm flex-1 flex flex-col">
-                      <h4 className="text-[11px] font-black text-slate-400 uppercase tracking-widest mb-6 flex items-center gap-2 border-b border-slate-50 pb-4">
-                        <BarChartIcon size={14} className="text-emerald-500" /> By Priority
+                    <div>
+                      <h4 className="text-sm font-bold text-slate-600 mb-4 flex items-center gap-2">
+                        <LineChartIcon size={16} className="text-blue-500" /> Resolved vs Created Tickets
                       </h4>
-                      <ResponsiveContainer width="100%" height={160}>
+                      <ResponsiveContainer width="100%" height={250}>
+                        <LineChart data={resolvedVsCreatedData}>
+                          <CartesianGrid strokeDasharray="3 3" vertical={false} />
+                          <XAxis dataKey="month" fontSize={10} />
+                          <YAxis fontSize={10} />
+                          <Tooltip />
+                          <Legend wrapperStyle={{ fontSize: '10px' }} />
+                          <Line type="monotone" dataKey="created" stroke="#3B82F6" strokeWidth={2} dot={{ r: 4 }} activeDot={{ r: 6 }} name="Created" />
+                          <Line type="monotone" dataKey="resolved" stroke="#10B981" strokeWidth={2} dot={{ r: 4 }} activeDot={{ r: 6 }} name="Resolved" />
+                        </LineChart>
+                      </ResponsiveContainer>
+                    </div>
+
+                    <div>
+                      <h4 className="text-sm font-bold text-slate-600 mb-4 flex items-center gap-2">
+                        <BarChartIcon size={16} className="text-blue-500" /> MTF ISD Regressions by Month & Status
+                      </h4>
+                      <ResponsiveContainer width="100%" height={250}>
+                        <BarChart data={mtfIsdRegressionsTrendData.chartData}>
+                          <CartesianGrid strokeDasharray="3 3" vertical={false} />
+                          <XAxis dataKey="month" fontSize={10} />
+                          <YAxis fontSize={10} />
+                          <Tooltip content={<CustomMetricTooltip config={config} />} />
+                          <Legend wrapperStyle={{ fontSize: '10px' }} />
+                          {mtfIsdRegressionsTrendData.categories.map((status, index) => (
+                            <Bar 
+                              key={status}
+                              dataKey={status}
+                              stackId="a"
+                              fill={getStatusColor(status, index)}
+                              onClick={(data: any) => {
+                                if (data && data.issues) {
+                                  const statusIssues = data.issues.filter((i: JiraIssue) => i.fields.status?.name === status);
+                                  setStickyMetric({ month: data.month, issues: statusIssues, type: `MTF ISD Regression: ${status}` });
+                                }
+                              }}
+                            />
+                          ))}
+                        </BarChart>
+                      </ResponsiveContainer>
+                    </div>
+
+                    <div>
+                      <h4 className="text-sm font-bold text-slate-600 mb-4 flex items-center gap-2">
+                        <BarChartIcon size={16} className="text-indigo-500" /> IT ISD Regressions by Month & Status
+                      </h4>
+                      <ResponsiveContainer width="100%" height={250}>
+                        <BarChart data={itIsdRegressionsTrendData.chartData}>
+                          <CartesianGrid strokeDasharray="3 3" vertical={false} />
+                          <XAxis dataKey="month" fontSize={10} />
+                          <YAxis fontSize={10} />
+                          <Tooltip content={<CustomMetricTooltip config={config} />} />
+                          <Legend wrapperStyle={{ fontSize: '10px' }} />
+                          {itIsdRegressionsTrendData.categories.map((status, index) => (
+                            <Bar 
+                              key={status}
+                              dataKey={status}
+                              stackId="a"
+                              fill={getStatusColor(status, index)}
+                              onClick={(data: any) => {
+                                if (data && data.issues) {
+                                  const statusIssues = data.issues.filter((i: JiraIssue) => i.fields.status?.name === status);
+                                  setStickyMetric({ month: data.month, issues: statusIssues, type: `IT ISD Regression: ${status}` });
+                                }
+                              }}
+                            />
+                          ))}
+                        </BarChart>
+                      </ResponsiveContainer>
+                    </div>
+
+                    <div>
+                      <div className="flex items-center justify-between mb-4">
+                        <h4 className="text-sm font-bold text-slate-600 flex items-center gap-2">
+                          <CheckCircle2 size={16} className="text-emerald-500" /> Resolved Tickets by Priority
+                        </h4>
+                      </div>
+                      <ResponsiveContainer width="100%" height={300}>
                         <PieChart>
                           <Pie
                             data={resPriorityPieData}
                             cx="50%"
                             cy="50%"
-                            innerRadius={45}
-                            outerRadius={65}
+                            innerRadius={60}
+                            outerRadius={80}
                             paddingAngle={5}
                             dataKey="value"
                             nameKey="name"
-                            label={({ percent }) => `${(percent * 100).toFixed(0)}%`}
-                            className="cursor-pointer outline-none"
+                            label={({ name, percent }) => `${name} ${(percent * 100).toFixed(0)}%`}
+                            className="cursor-pointer"
                             onClick={(data: any) => setStickyMetric({ 
                               month: tefGlobalMonth === 'All' ? 'In Range' : tefGlobalMonth, 
                               issues: data.issues, 
@@ -2703,31 +2680,56 @@ export default function App() {
                             })}
                           >
                             {resPriorityPieData.map((entry, index) => (
-                              <Cell key={`cell-prior-${index}`} fill={entry.fill} strokeWidth={0} />
+                              <Cell key={`cell-${index}`} fill={entry.fill} />
                             ))}
                           </Pie>
-                          <Tooltip />
+                          <Tooltip content={(props: any) => {
+                            if (props.active && props.payload && props.payload.length) {
+                              const data = props.payload[0].payload;
+                              return (
+                                <div className="bg-slate-900 border border-slate-700 p-3 rounded-xl shadow-2xl text-slate-200">
+                                  <div className="flex justify-between items-center mb-2 gap-4">
+                                    <p className="text-[10px] font-bold text-slate-500 uppercase">{data.name}</p>
+                                    <span className="text-[9px] bg-blue-500/20 text-blue-400 px-1.5 py-0.5 rounded border border-blue-500/30">
+                                      Ticket Count
+                                    </span>
+                                  </div>
+                                  <div className="flex items-center justify-between gap-4">
+                                    <span className="text-xs font-bold">{data.value}</span>
+                                    <span className="text-[10px] text-slate-400">({data.issues.length} tickets)</span>
+                                  </div>
+                                  <div className="mt-2 pt-2 border-t border-slate-800 text-[9px] text-emerald-400 font-bold italic">
+                                    Click slice to see IDs
+                                  </div>
+                                </div>
+                              );
+                            }
+                            return null;
+                          }} />
+                          <Legend wrapperStyle={{ fontSize: '10px' }} />
                         </PieChart>
                       </ResponsiveContainer>
                     </div>
 
-                    <div className="bg-white p-6 rounded-3xl border border-slate-200 shadow-sm flex-1 flex flex-col">
-                      <h4 className="text-[11px] font-black text-slate-400 uppercase tracking-widest mb-6 flex items-center gap-2 border-b border-slate-50 pb-4">
-                        <CheckCircle2 size={14} className="text-teal-500" /> By Issue Types
-                      </h4>
-                      <ResponsiveContainer width="100%" height={160}>
+                    <div>
+                      <div className="flex items-center justify-between mb-4">
+                        <h4 className="text-sm font-bold text-slate-600 flex items-center gap-2">
+                          <CheckCircle2 size={16} className="text-blue-500" /> Resolved Tickets by Issue Types
+                        </h4>
+                      </div>
+                      <ResponsiveContainer width="100%" height={300}>
                         <PieChart>
                           <Pie
                             data={resIssueTypePieData}
                             cx="50%"
                             cy="50%"
-                            innerRadius={45}
-                            outerRadius={65}
+                            innerRadius={60}
+                            outerRadius={80}
                             paddingAngle={5}
                             dataKey="value"
                             nameKey="name"
-                            label={({ percent }) => `${(percent * 100).toFixed(0)}%`}
-                            className="cursor-pointer outline-none"
+                            label={({ name, percent }) => `${name} ${(percent * 100).toFixed(0)}%`}
+                            className="cursor-pointer"
                             onClick={(data: any) => setStickyMetric({ 
                               month: tefGlobalMonth === 'All' ? 'In Range' : tefGlobalMonth, 
                               issues: data.issues, 
@@ -2735,34 +2737,296 @@ export default function App() {
                             })}
                           >
                             {resIssueTypePieData.map((entry, index) => (
-                              <Cell key={`cell-type-${index}`} fill={entry.fill} strokeWidth={0} />
+                              <Cell key={`cell-${index}`} fill={entry.fill} />
                             ))}
                           </Pie>
-                          <Tooltip />
+                          <Tooltip content={(props: any) => {
+                            if (props.active && props.payload && props.payload.length) {
+                              const data = props.payload[0].payload;
+                              return (
+                                <div className="bg-slate-900 border border-slate-700 p-3 rounded-xl shadow-2xl text-slate-200">
+                                  <div className="flex justify-between items-center mb-2 gap-4">
+                                    <p className="text-[10px] font-bold text-slate-500 uppercase">{data.name}</p>
+                                    <span className="text-[9px] bg-blue-500/20 text-blue-400 px-1.5 py-0.5 rounded border border-blue-500/30">
+                                      Ticket Count
+                                    </span>
+                                  </div>
+                                  <div className="flex items-center justify-between gap-4">
+                                    <span className="text-xs font-bold">{data.value}</span>
+                                    <span className="text-[10px] text-slate-400">({data.issues.length} tickets)</span>
+                                  </div>
+                                  <div className="mt-2 pt-2 border-t border-slate-800 text-[9px] text-emerald-400 font-bold italic">
+                                    Click slice to see IDs
+                                  </div>
+                                </div>
+                              );
+                            }
+                            return null;
+                          }} />
+                          <Legend wrapperStyle={{ fontSize: '10px' }} />
                         </PieChart>
                       </ResponsiveContainer>
                     </div>
-                  </div>
-                </div>
-              </section>
+                    <div>
+                      <div className="flex items-center justify-between mb-4">
+                        <h4 className="text-sm font-bold text-slate-600 flex items-center gap-2">
+                          <AlertTriangle size={16} className="text-orange-500" /> Unplanned tickets by Resolution
+                        </h4>
+                      </div>
+                      <ResponsiveContainer width="100%" height={300}>
+                        <PieChart>
+                          <Pie
+                            data={unplannedByResolutionPieData}
+                            cx="50%"
+                            cy="50%"
+                            innerRadius={60}
+                            outerRadius={80}
+                            paddingAngle={5}
+                            dataKey="value"
+                            nameKey="name"
+                            label={({ name, percent }) => `${name} ${(percent * 100).toFixed(0)}%`}
+                            className="cursor-pointer"
+                            onClick={(data: any) => setStickyMetric({ 
+                              month: 'Unplanned', 
+                              issues: data.issues, 
+                              type: `Unplanned ${data.name}` 
+                            })}
+                          >
+                            {unplannedByResolutionPieData.map((entry, index) => (
+                              <Cell key={`cell-${index}`} fill={entry.fill} />
+                            ))}
+                          </Pie>
+                          <Tooltip content={(props: any) => {
+                            if (props.active && props.payload && props.payload.length) {
+                              const data = props.payload[0].payload;
+                              return (
+                                <div className="bg-slate-900 border border-slate-700 p-3 rounded-xl shadow-2xl text-slate-200">
+                                  <div className="flex justify-between items-center mb-2 gap-4">
+                                    <p className="text-[10px] font-bold text-slate-500 uppercase">{data.name}</p>
+                                    <span className="text-[9px] bg-orange-500/20 text-orange-400 px-1.5 py-0.5 rounded border border-orange-500/30">
+                                      Unplanned
+                                    </span>
+                                  </div>
+                                  <div className="flex items-center justify-between gap-4">
+                                    <span className="text-xs font-bold">{data.value} Tickets</span>
+                                  </div>
+                                </div>
+                              );
+                            }
+                            return null;
+                          }} />
+                          <Legend wrapperStyle={{ fontSize: '10px' }} />
+                        </PieChart>
+                      </ResponsiveContainer>
+                    </div>
 
-              {/* Advanced Filters Tray at bottom */}
-              <div className="bg-white p-8 rounded-3xl border border-slate-200 shadow-sm">
-                <div className="flex items-center justify-between mb-6">
-                   <h3 className="text-sm font-black text-slate-800 uppercase tracking-widest flex items-center gap-2">
-                     <Settings size={16} className="text-blue-500" /> Advanced Component Filters
-                   </h3>
-                </div>
-                <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-7 gap-4 items-end">
-                  <MultiSelectFilter label="No Regression" options={TEF_COMPONENTS} selected={noRegComp} onChange={setNoRegComp} />
-                  <MultiSelectFilter label="Rejected" options={TEF_COMPONENTS} selected={rejComp} onChange={setRejComp} />
-                  <MultiSelectFilter label="Confirmed" options={TEF_COMPONENTS} selected={confRegComp} onChange={setConfRegComp} />
-                  <MultiSelectFilter label="Potential" options={TEF_COMPONENTS} selected={potRegComp} onChange={setPotRegComp} />
-                  <MultiSelectFilter label="Res vs Created" options={TEF_COMPONENTS} selected={resCreatedComp} onChange={setResCreatedComp} />
-                  <MultiSelectFilter label="By Priority" options={TEF_COMPONENTS} selected={resPriorityComp} onChange={setResPriorityComp} />
-                  <MultiSelectFilter label="By Type" options={TEF_COMPONENTS} selected={resIssueTypeComp} onChange={setResIssueTypeComp} />
-                </div>
-              </div>
+                    <div className="relative">
+                      <div className="flex items-center justify-between mb-4">
+                        <div className="flex flex-col">
+                          <h4 className="text-sm font-bold text-slate-600 flex items-center gap-2">
+                            <BarChartIcon size={16} className="text-blue-500" /> Unplanned tickets by Issue Type
+                          </h4>
+                          <span className="text-[10px] text-slate-400 ml-6 uppercase font-black tracking-widest">Global Distribution</span>
+                        </div>
+                        
+                        {/* Summary Card Integrated Here */}
+                        <div className="bg-orange-50 border border-orange-100 px-3 py-1.5 rounded-lg flex items-center gap-3 shadow-sm group hover:shadow-md transition-all">
+                          <div className="flex flex-col">
+                            <span className="text-[8px] font-black text-orange-400 uppercase tracking-widest leading-none">Unplanned</span>
+                            <h3 className="text-sm font-black text-orange-700 leading-none">{unplannedIssues.length}</h3>
+                          </div>
+                          <AlertTriangle size={12} className="text-orange-500" />
+                        </div>
+                      </div>
+                      <ResponsiveContainer width="100%" height={300}>
+                        <PieChart>
+                          <Pie
+                            data={unplannedByIssueTypePieData}
+                            cx="50%"
+                            cy="50%"
+                            innerRadius={60}
+                            outerRadius={80}
+                            paddingAngle={5}
+                            dataKey="value"
+                            nameKey="name"
+                            label={({ name, percent }) => `${name} ${(percent * 100).toFixed(0)}%`}
+                            className="cursor-pointer"
+                            onClick={(data: any) => setStickyMetric({ 
+                              month: 'Unplanned', 
+                              issues: data.issues, 
+                              type: `Unplanned ${data.name}` 
+                            })}
+                          >
+                            {unplannedByIssueTypePieData.map((entry, index) => (
+                              <Cell key={`cell-${index}`} fill={entry.fill} />
+                            ))}
+                          </Pie>
+                          <Tooltip content={(props: any) => {
+                            if (props.active && props.payload && props.payload.length) {
+                              const data = props.payload[0].payload;
+                              return (
+                                <div className="bg-slate-900 border border-slate-700 p-3 rounded-xl shadow-2xl text-slate-200">
+                                  <div className="flex justify-between items-center mb-2 gap-4">
+                                    <p className="text-[10px] font-bold text-slate-500 uppercase">{data.name}</p>
+                                    <span className="text-[9px] bg-blue-500/20 text-blue-400 px-1.5 py-0.5 rounded border border-blue-500/30">
+                                      Issue Type
+                                    </span>
+                                  </div>
+                                  <div className="flex items-center justify-between gap-4">
+                                    <span className="text-xs font-bold">{data.value} Tickets</span>
+                                  </div>
+                                </div>
+                              );
+                            }
+                            return null;
+                          }} />
+                          <Legend wrapperStyle={{ fontSize: '10px' }} />
+                        </PieChart>
+                      </ResponsiveContainer>
+                    </div>
+
+                    {q2AchievementData && (
+                      <div className="md:col-span-2 p-6 bg-slate-900 border border-slate-800 rounded-2xl shadow-xl relative overflow-hidden">
+                        <div className="absolute top-0 right-0 w-32 h-32 bg-emerald-500/10 rounded-full blur-3xl -mr-16 -mt-16" />
+                        <div className="relative flex flex-col md:flex-row items-center gap-10">
+                          <div className="w-[180px] h-[180px] shrink-0 relative">
+                            <ResponsiveContainer width="100%" height="100%">
+                              <PieChart>
+                                <Pie
+                                  data={q2AchievementData.chartData}
+                                  cx="50%"
+                                  cy="50%"
+                                  innerRadius={65}
+                                  outerRadius={85}
+                                  paddingAngle={0}
+                                  dataKey="value"
+                                  stroke="none"
+                                  startAngle={100}
+                                  endAngle={-260}
+                                >
+                                  {q2AchievementData.chartData.map((entry, index) => (
+                                    <Cell key={`cell-${index}`} fill={entry.fill} />
+                                  ))}
+                                </Pie>
+                              </PieChart>
+                            </ResponsiveContainer>
+                            <div className="absolute inset-0 flex flex-col items-center justify-center">
+                              <span className="text-3xl font-black text-white">{q2AchievementData.percentage}%</span>
+                              <span className="text-[10px] font-bold text-slate-500 uppercase tracking-widest">Achieved</span>
+                            </div>
+                          </div>
+
+                          <div className="flex-1 space-y-6">
+                            <div>
+                              <h3 className="text-xl font-black text-white tracking-tight flex items-center gap-2">
+                                <Shield className="text-blue-400 w-5 h-5" fill="currentColor" fillOpacity={0.2} />
+                                Q2 Milestone Achievement Tracker
+                              </h3>
+                              <p className="text-slate-400 text-xs mt-1 font-medium">Measuring delivery rate for tickets with sprint milestone labels (Sim_Q2_S*, RC_Q2_S*)</p>
+                            </div>
+
+                            <div className="grid grid-cols-3 gap-4">
+                              <div 
+                                onClick={() => { setQ2MetricView(null); setSelectedQ2Label(null); }}
+                                className={cn(
+                                  "p-3 rounded-xl border transition-all cursor-pointer",
+                                  (q2MetricView === null && selectedQ2Label === null) ? "bg-white/10 border-white/20 shadow-lg" : "bg-white/5 border-white/10 hover:bg-white/10"
+                                )}
+                              >
+                                <span className="text-[9px] font-bold text-slate-500 uppercase block mb-1">Total scoped</span>
+                                <span className="text-xl font-black text-white">{q2AchievementData.total}</span>
+                              </div>
+                              <div 
+                                onClick={() => setQ2MetricView('achieved')}
+                                className={cn(
+                                  "p-3 rounded-xl border transition-all cursor-pointer",
+                                  q2MetricView === 'achieved' ? "bg-emerald-500/20 border-emerald-500/40 shadow-lg" : "bg-emerald-500/10 border-emerald-500/20 hover:bg-emerald-500/20"
+                                )}
+                              >
+                                <span className={cn("text-[9px] font-bold uppercase block mb-1", q2MetricView === 'achieved' ? "text-emerald-400" : "text-emerald-500")}>Achieved</span>
+                                <span className="text-xl font-black text-emerald-400">{q2AchievementData.achieved}</span>
+                              </div>
+                              <div 
+                                onClick={() => setQ2MetricView('remaining')}
+                                className={cn(
+                                  "p-3 rounded-xl border transition-all cursor-pointer",
+                                  q2MetricView === 'remaining' ? "bg-blue-500/20 border-blue-500/40 shadow-lg" : "bg-slate-800 border-slate-700 hover:bg-slate-700"
+                                )}
+                              >
+                                <span className={cn("text-[9px] font-bold uppercase block mb-1", q2MetricView === 'remaining' ? "text-blue-400" : "text-slate-500")}>In Progress</span>
+                                <span className="text-xl font-black text-slate-300">{q2AchievementData.remaining}</span>
+                              </div>
+                            </div>
+                            
+                            {(q2MetricView || selectedQ2Label) && (
+                              <motion.div 
+                                initial={{ opacity: 0, y: 10 }}
+                                animate={{ opacity: 1, y: 0 }}
+                                className="bg-white/5 rounded-xl border border-white/10 p-4 max-h-[300px] overflow-y-auto custom-scrollbar"
+                              >
+                                <div className="flex items-center justify-between mb-3">
+                                  <h4 className="text-[10px] font-black text-slate-400 uppercase tracking-widest flex items-center gap-2">
+                                    {selectedQ2Label && (
+                                      <span className="px-1.5 py-0.5 bg-blue-500/20 text-blue-400 rounded border border-blue-500/30 text-[8px]">{selectedQ2Label}</span>
+                                    )}
+                                    {q2MetricView === 'achieved' ? 'Achieved Tickets' : q2MetricView === 'remaining' ? 'In Progress Tickets' : 'Tickets'} 
+                                    ({
+                                      (q2MetricView === 'achieved' 
+                                        ? q2AchievementData.achievedIssues 
+                                        : q2MetricView === 'remaining' 
+                                          ? q2AchievementData.remainingIssues 
+                                          : q2AchievementData.issues
+                                      ).filter(i => !selectedQ2Label || i.fields.labels?.includes(selectedQ2Label)).length
+                                    })
+                                  </h4>
+                                  <button 
+                                    onClick={() => { setQ2MetricView(null); setSelectedQ2Label(null); }} 
+                                    className="text-[10px] font-bold text-slate-500 hover:text-white uppercase transition-colors"
+                                  >
+                                    Close
+                                  </button>
+                                </div>
+                                <div className="space-y-2">
+                                  {(q2MetricView === 'achieved' 
+                                    ? q2AchievementData.achievedIssues 
+                                    : q2MetricView === 'remaining' 
+                                      ? q2AchievementData.remainingIssues 
+                                      : q2AchievementData.issues
+                                  )
+                                  .filter(i => !selectedQ2Label || i.fields.labels?.includes(selectedQ2Label))
+                                  .map(issue => (
+                                    <a 
+                                      key={issue.key}
+                                      href={getJiraLink(config?.url || 'https://jira.technica-engineering.net', issue.key)}
+                                      target="_blank"
+                                      rel="noreferrer"
+                                      className="flex items-center justify-between p-2 rounded bg-white/5 border border-white/5 hover:bg-white/10 transition-all group"
+                                    >
+                                      <div className="flex flex-col gap-0.5">
+                                        <span className="text-[10px] font-black text-blue-400 group-hover:text-blue-300">{issue.key}</span>
+                                        <span className="text-[11px] text-slate-300 line-clamp-1">{issue.fields.summary}</span>
+                                      </div>
+                                      <div className="flex flex-col items-end shrink-0">
+                                        <span className="text-[9px] px-1.5 py-0.5 rounded bg-white/10 text-slate-400 font-bold uppercase">{issue.fields.status?.name}</span>
+                                        <div className="flex gap-1 mt-1">
+                                          {issue.fields.labels?.filter(l => Q2_LABELS.includes(l)).map(l => (
+                                            <span key={l} className="text-[8px] text-slate-500">{l}</span>
+                                          ))}
+                                        </div>
+                                      </div>
+                                    </a>
+                                  ))}
+                                </div>
+                              </motion.div>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+                    )}
+                   </div>
+              </Card>
+
+
             </div>
           )}
 
@@ -3470,10 +3734,6 @@ export default function App() {
                    </div>
                 </Card>
              </div>
-          )}
-
-          {view === 'ai_assistant' && (
-            <AIAssistantView />
           )}
         </section>
         </div>

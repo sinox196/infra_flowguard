@@ -2,89 +2,12 @@ import express from "express";
 import path from "path";
 import { createServer as createViteServer } from "vite";
 import axios from "axios";
-import https from "https";
-import { ChatOpenAI } from "@langchain/openai";
-import { HumanMessage, SystemMessage } from "@langchain/core/messages";
-import { GoogleGenAI } from "@google/genai";
 
 async function startServer() {
   const app = express();
   const PORT = 3000;
 
-  // Initialize Gemini for fallback
-  const genAI = new GoogleGenAI({
-    apiKey: process.env.GEMINI_API_KEY,
-    httpOptions: {
-      headers: {
-        'User-Agent': 'aistudio-build',
-      }
-    }
-  });
-
   app.use(express.json());
-
-  // AI Chat Endpoint
-  app.post("/api/ai/chat", async (req, res) => {
-    const { message, systemPrompt } = req.body;
-    const customApiKey = process.env.CUSTOM_AI_API_KEY || "sk-141a15d78b3b4cc9b3838ba7fd56ff63";
-    
-    // Attempt 1: Custom Technica GPT (as requested)
-    try {
-      // Allow self-signed certs for internal endpoints if needed
-      const agent = new https.Agent({ rejectUnauthorized: false });
-      
-      const llm = new ChatOpenAI({
-        model: "deep-thinking",
-        temperature: 0,
-        maxTokens: 4096,
-        apiKey: customApiKey,
-        configuration: {
-          baseURL: "https://gpt.technica-engineering.net/api/v1/",
-        },
-        topP: 0.9,
-        frequencyPenalty: 0.2,
-        presencePenalty: 0.2,
-        modelKwargs: { seed: 12345 },
-      });
-
-      const messages = [
-        new SystemMessage(systemPrompt || "You are a helpful engineering assistant."),
-        new HumanMessage(message || "Write a short summary of Automotive Ethernet.")
-      ];
-
-      const response = await llm.invoke(messages);
-      return res.json({ content: response.content, provider: "technica-gpt" });
-    } catch (error: any) {
-      console.warn("Technica GPT connection failed, attempting fallback to Gemini:", error.message);
-      
-      // Attempt 2: Gemini Fallback (if original fails or is unreachable)
-      try {
-        const result = await genAI.models.generateContent({
-          model: "gemini-3.5-flash",
-          contents: [
-            { role: "user", parts: [{ text: `${systemPrompt || "You are a helpful engineering assistant."}\n\nUser Question: ${message || "Write a short summary of Automotive Ethernet."}` }] }
-          ],
-          config: {
-            temperature: 0,
-            maxOutputTokens: 4096,
-          }
-        });
-        
-        return res.json({ 
-          content: result.text, 
-          provider: "gemini-fallback",
-          warning: "Technica GPT endpoint is currently unreachable. Using Engineering Assistant fallback."
-        });
-      } catch (geminiError: any) {
-        console.error("Gemini Fallback Error:", geminiError);
-        return res.status(500).json({ 
-          error: "All AI providers failed.", 
-          details: error.message,
-          geminiDetails: geminiError.message 
-        });
-      }
-    }
-  });
 
   // Jira Proxy Endpoint
   app.post("/api/jira/proxy", async (req, res) => {

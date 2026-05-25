@@ -1,8 +1,6 @@
 {
-  "name": "Automotive Engineering Assistant",
-  "description": "An AI-powered assistant for automotive engineering tasks, using custom LLM models for Automotive Ethernet and other domain insights.",
+  "name": "INFRA FlowGuard",
+  "description": "An advanced Jira project analyzer for TEF, HOPE, and CIP teams, tracking sprint carry-overs, backlog risks, and estimation gaps with INFRA FlowGuard AI-powered insights.",
   "requestFramePermissions": [],
-  "majorCapabilities": [
-    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
-  ]
+  "majorCapabilities": []
 }
