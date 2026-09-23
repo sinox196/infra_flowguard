@@ -6,6 +6,7 @@ import {
 } from "lucide-react";
 import { JiraIssue, Sprint } from "../types/jira";
 import { TicketAnalysis } from "./TicketAnalysis";
+import { getJiraConfigUrl } from "../lib/utils";
 import {
   ComposedChart,
   Bar,
@@ -112,20 +113,6 @@ export const SprintsAnalysis: React.FC<SprintsAnalysisProps> = ({
   // Track currently active ticket for the Analysis Workspace Modal
   const [analyzingTicket, setAnalyzingTicket] = useState<{ id: string; key: string } | null>(null);
 
-  // Helper to retrieve saved Jira Config URL for direct linking
-  const getJiraConfigUrl = (): string => {
-    try {
-      const saved = localStorage.getItem("jira_config");
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        return parsed.url || "";
-      }
-    } catch (e) {
-      // Ignore
-    }
-    return "";
-  };
-  
   const jiraBaseUrl = getJiraConfigUrl();
 
   // Helper to get sprints consistent with App.tsx

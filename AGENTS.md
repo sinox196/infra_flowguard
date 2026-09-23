@@ -12,9 +12,10 @@ Guidance for agents working in this repository.
 - `npm run clean` runs `rm -rf dist` (Unix shell) — use an admin PowerShell on Windows (e.g. `Remove-Item -Recurse -Force dist`).
 
 ## Setup
-- Requires `GEMINI_API_KEY` in `.env` (or injected by AI Studio at runtime).
+- Requires `OPENAI_API_KEY` in `.env` for the AI Assistant chat feature.
 - Also accepts `APP_URL` for self-referential links.
 - `.env*` files are gitignored (except `.env.example`); do not commit them.
+- `data/` is NOT gitignored — local analysis data could be committed; be deliberate about staging.
 
 ## Architecture
 - [`server.ts`](server.ts) is a single process: Express API + Vite dev middleware (or static `dist/` in prod).

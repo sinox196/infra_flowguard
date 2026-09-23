@@ -7,6 +7,7 @@ import {
 import * as XLSX from "xlsx";
 import { JiraIssue } from "../types/jira";
 import { TicketAnalysis } from "./TicketAnalysis";
+import { getJiraConfigUrl } from "../lib/utils";
 
 interface RejectionAnalysisProps {
   piPlanningRejectedIssues: JiraIssue[];
@@ -54,20 +55,6 @@ export const RejectionAnalysis: React.FC<RejectionAnalysisProps> = ({
   // Track currently active ticket for the Analysis Workspace Modal
   const [analyzingTicket, setAnalyzingTicket] = useState<{ id: string; key: string } | null>(null);
 
-  // Helper to retrieve saved Jira Config URL for direct linking
-  const getJiraConfigUrl = (): string => {
-    try {
-      const saved = localStorage.getItem("jira_config");
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        return parsed.url || "";
-      }
-    } catch (e) {
-      // Ignore
-    }
-    return "";
-  };
-  
   const jiraBaseUrl = getJiraConfigUrl();
 
   // 1. Unify all rejection tickets into a single structured list

@@ -21,6 +21,9 @@ import {
   X as CloseIcon,
   Search,
   X,
+  TrendingUp,
+  Target,
+  ExternalLink,
   Sun,
   Moon,
   Layers,
@@ -38,7 +41,7 @@ import {
   MessageCircle,
 } from "lucide-react";
 import { motion, AnimatePresence } from "motion/react";
-import { GoogleGenAI } from "@google/genai";
+
 import { JiraConfig, JiraIssue, CarryOverData, Sprint } from "./types/jira";
 import {
   testConnection,
@@ -52,8 +55,10 @@ import {
 import { SprintPlanning } from "./components/SprintPlanning";
 import { TicketAnalysis, StickyIssueCard } from "./components/TicketAnalysis";
 import { PiPlanningAnalysis } from "./components/PiPlanningAnalysis";
+import AiAssistant from "./components/AiAssistant";
 import { RejectionAnalysis } from "./components/RejectionAnalysis";
 import { SprintsAnalysis } from "./components/SprintsAnalysis";
+import { getJiraConfigUsername, API_BASE_URL } from "./lib/utils";
 import { clsx, type ClassValue } from "clsx";
 import { twMerge } from "tailwind-merge";
 import {
@@ -89,6 +94,12 @@ function cn(...inputs: ClassValue[]) {
 function getJiraLink(baseUrl: string, key: string) {
   const cleanUrl = baseUrl.replace(/\/$/, "");
   return `${cleanUrl}/browse/${key}`;
+}
+
+// Utility for JQL filter links
+function getJiraSearchLink(baseUrl: string, jql: string) {
+  const cleanUrl = baseUrl.replace(/\/$/, "");
+  return `${cleanUrl}/issues/?jql=${encodeURIComponent(jql)}`;
 }
 
 function getRelativeTime(dateStr: string) {
@@ -152,17 +163,7 @@ const IssueExplorerRow: React.FC<IssueRowProps> = ({
   const addNote = () => {
     if (!newNote.trim()) return;
 
-    let currentUsername = "yriahi";
-    try {
-      const saved = localStorage.getItem("jira_config");
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (parsed.email) {
-          currentUsername = parsed.email.split("@")[0].toLowerCase();
-        }
-      }
-    } catch (e) {}
-
+    const currentUsername = getJiraConfigUsername();
     const note = {
       id: Math.random().toString(36).substr(2, 9),
       text: newNote.trim(),
@@ -803,9 +804,16 @@ export default function App() {
     return saved ? JSON.parse(saved) : null;
   });
 
+  const AI_AUTHORIZED_USERS = ["zguermazi", "snsir", "yriahi", "emhamdi", "agraja", "djmal", "nkeskes"];
+
   const isAdmin = useMemo(() => {
     if (!config?.email) return false;
     return config.email.split("@")[0].toLowerCase() === "yriahi";
+  }, [config]);
+
+  const canUseAi = useMemo(() => {
+    if (!config?.email) return false;
+    return AI_AUTHORIZED_USERS.includes(config.email.split("@")[0].toLowerCase());
   }, [config]);
 
   const hasFetchedGlobal = useRef<string | null>(null);
@@ -839,17 +847,20 @@ export default function App() {
     month: string;
     issues: JiraIssue[];
     type: string;
+    jql?: string;
   } | null>(null);
 
   // Ensure user role only sees permitted views
   useEffect(() => {
     const isYriahi = config?.email?.split("@")[0].toLowerCase() === "yriahi";
+    const username = config?.email?.split("@")[0].toLowerCase() || "";
     if (config) {
       if (!isYriahi) {
         if (
           view !== "pi_planning" &&
           view !== "pi_planning_analysis" &&
-          view !== "rejection_analysis"
+          view !== "rejection_analysis" &&
+          (view !== "ai_assistant" || !AI_AUTHORIZED_USERS.includes(username))
         ) {
           setView("pi_planning");
         }
@@ -900,6 +911,8 @@ export default function App() {
   const [selectedQ3Label, setSelectedQ3Label] = useState<string | null>(null);
   const [tefGlobalMonth, setTefGlobalMonth] = useState("All");
   const [piPlanningTab, setPiPlanningTab] = useState<"q2" | "q3" | "compare" | "q4">("q2");
+  const [q4PlannedProjectFilter, setQ4PlannedProjectFilter] = useState<"All" | "TEF" | "HOPE" | "CIP">("All");
+  const [q4PlannedResolutionFilter, setQ4PlannedResolutionFilter] = useState<string>("All");
 
   const [showProposals, setShowProposals] = useState(false);
   const [selectedSprint, setSelectedSprint] = useState("All");
@@ -989,10 +1002,22 @@ export default function App() {
   const [plannedTicketsErrorQ3, setPlannedTicketsErrorQ3] = useState<
     string | null
   >(null);
+  const [masterLinkIssueQ4, setMasterLinkIssueQ4] = useState<JiraIssue | null>(
+    null,
+  );
+  const [linkedIssuesDataQ4, setLinkedIssuesDataQ4] = useState<JiraIssue[]>([]);
+  const [isLoadingPlannedTicketsQ4, setIsLoadingPlannedTicketsQ4] =
+    useState<boolean>(false);
+  const [plannedTicketsErrorQ4, setPlannedTicketsErrorQ4] = useState<
+    string | null
+  >(null);
   const [unplannedInfraIssues, setUnplannedInfraIssues] = useState<JiraIssue[]>(
     [],
   );
   const [unplannedInfraIssuesQ3, setUnplannedInfraIssuesQ3] = useState<JiraIssue[]>(
+    [],
+  );
+  const [unplannedInfraIssuesQ4, setUnplannedInfraIssuesQ4] = useState<JiraIssue[]>(
     [],
   );
   const [piPlanningCustomIssues, setPiPlanningCustomIssues] = useState<
@@ -1038,6 +1063,18 @@ export default function App() {
   const [piPlanningTotalCreatedIssuesQ3, setPiPlanningTotalCreatedIssuesQ3] = useState<JiraIssue[]>([]);
   const [piPlanningNoRegressionIssuesQ3, setPiPlanningNoRegressionIssuesQ3] = useState<JiraIssue[]>([]);
 
+  // Q4 custom PI planning states
+  const [piPlanningCustomIssuesQ4, setPiPlanningCustomIssuesQ4] = useState<JiraIssue[]>([]);
+  const [piPlanningRejectedIssuesQ4, setPiPlanningRejectedIssuesQ4] = useState<JiraIssue[]>([]);
+  const [piPlanningResolvedAllIssuesQ4, setPiPlanningResolvedAllIssuesQ4] = useState<JiraIssue[]>([]);
+  const [piPlanningMtfRegressionIssuesQ4, setPiPlanningMtfRegressionIssuesQ4] = useState<JiraIssue[]>([]);
+  const [piPlanningItRegressionIssuesQ4, setPiPlanningItRegressionIssuesQ4] = useState<JiraIssue[]>([]);
+  const [piPlanningHwIssuesQ4, setPiPlanningHwIssuesQ4] = useState<JiraIssue[]>([]);
+  const [piPlanningRdIssuesQ4, setPiPlanningRdIssuesQ4] = useState<JiraIssue[]>([]);
+  const [piPlanningAndiSdkIssuesQ4, setPiPlanningAndiSdkIssuesQ4] = useState<JiraIssue[]>([]);
+  const [piPlanningTotalCreatedIssuesQ4, setPiPlanningTotalCreatedIssuesQ4] = useState<JiraIssue[]>([]);
+  const [piPlanningNoRegressionIssuesQ4, setPiPlanningNoRegressionIssuesQ4] = useState<JiraIssue[]>([]);
+
   const [isLoadingPiCustom, setIsLoadingPiCustom] = useState<boolean>(false);
   const [isLoadingPiRejected, setIsLoadingPiRejected] =
     useState<boolean>(false);
@@ -1069,30 +1106,44 @@ export default function App() {
   const [isLoadingPiTotalCreatedQ3, setIsLoadingPiTotalCreatedQ3] = useState<boolean>(false);
   const [isLoadingPiUnplannedQ3, setIsLoadingPiUnplannedQ3] = useState<boolean>(false);
 
-  const isQ2Active = piPlanningTab === "q2";
-  const piPlanningCustomIssuesActive = isQ2Active ? piPlanningCustomIssues : piPlanningCustomIssuesQ3;
-  const piPlanningResolvedAllIssuesActive = isQ2Active ? piPlanningResolvedAllIssues : piPlanningResolvedAllIssuesQ3;
-  const piPlanningItRegressionIssuesActive = isQ2Active ? piPlanningItRegressionIssues : piPlanningItRegressionIssuesQ3;
-  const piPlanningMtfRegressionIssuesActive = isQ2Active ? piPlanningMtfRegressionIssues : piPlanningMtfRegressionIssuesQ3;
-  const piPlanningHwIssuesActive = isQ2Active ? piPlanningHwIssues : piPlanningHwIssuesQ3;
-  const piPlanningRdIssuesActive = isQ2Active ? piPlanningRdIssues : piPlanningRdIssuesQ3;
-  const piPlanningAndiSdkIssuesActive = isQ2Active ? piPlanningAndiSdkIssues : piPlanningAndiSdkIssuesQ3;
-  const piPlanningNoRegressionIssuesActive = isQ2Active ? piPlanningNoRegressionIssues : piPlanningNoRegressionIssuesQ3;
-  const piPlanningRejectedIssuesActive = isQ2Active ? piPlanningRejectedIssues : piPlanningRejectedIssuesQ3;
-  const piPlanningTotalCreatedIssuesActive = isQ2Active ? piPlanningTotalCreatedIssues : piPlanningTotalCreatedIssuesQ3;
-  const unplannedInfraIssuesActive = isQ2Active ? unplannedInfraIssues : unplannedInfraIssuesQ3;
+  // Q4 custom PI planning loading states
+  const [isLoadingPiCustomQ4, setIsLoadingPiCustomQ4] = useState<boolean>(false);
+  const [isLoadingPiRejectedQ4, setIsLoadingPiRejectedQ4] = useState<boolean>(false);
+  const [isLoadingPiResolvedAllQ4, setIsLoadingPiResolvedAllQ4] = useState<boolean>(false);
+  const [isLoadingPiMtfRegressionQ4, setIsLoadingPiMtfRegressionQ4] = useState<boolean>(false);
+  const [isLoadingPiItRegressionQ4, setIsLoadingPiItRegressionQ4] = useState<boolean>(false);
+  const [isLoadingPiHwQ4, setIsLoadingPiHwQ4] = useState<boolean>(false);
+  const [isLoadingPiRdQ4, setIsLoadingPiRdQ4] = useState<boolean>(false);
+  const [isLoadingPiAndiSdkQ4, setIsLoadingPiAndiSdkQ4] = useState<boolean>(false);
+  const [isLoadingPiNoRegressionQ4, setIsLoadingPiNoRegressionQ4] = useState<boolean>(false);
+  const [isLoadingPiTotalCreatedQ4, setIsLoadingPiTotalCreatedQ4] = useState<boolean>(false);
+  const [isLoadingPiUnplannedQ4, setIsLoadingPiUnplannedQ4] = useState<boolean>(false);
 
-  const isLoadingPiCustomActive = isQ2Active ? isLoadingPiCustom : isLoadingPiCustomQ3;
-  const isLoadingPiRejectedActive = isQ2Active ? isLoadingPiRejected : isLoadingPiRejectedQ3;
-  const isLoadingPiResolvedAllActive = isQ2Active ? isLoadingPiResolvedAll : isLoadingPiResolvedAllQ3;
-  const isLoadingPiMtfRegressionActive = isQ2Active ? isLoadingPiMtfRegression : isLoadingPiMtfRegressionQ3;
-  const isLoadingPiItRegressionActive = isQ2Active ? isLoadingPiItRegression : isLoadingPiItRegressionQ3;
-  const isLoadingPiHwActive = isQ2Active ? isLoadingPiHw : isLoadingPiHwQ3;
-  const isLoadingPiRdActive = isQ2Active ? isLoadingPiRd : isLoadingPiRdQ3;
-  const isLoadingPiAndiSdkActive = isQ2Active ? isLoadingPiAndiSdk : isLoadingPiAndiSdkQ3;
-  const isLoadingPiNoRegressionActive = isQ2Active ? isLoadingPiNoRegression : isLoadingPiNoRegressionQ3;
-  const isLoadingPiTotalCreatedActive = isQ2Active ? isLoadingPiTotalCreated : isLoadingPiTotalCreatedQ3;
-  const isLoadingPiUnplannedActive = isQ2Active ? false : isLoadingPiUnplannedQ3;
+  const isQ2Active = piPlanningTab === "q2";
+  const isQ4Active = piPlanningTab === "q4";
+  const piPlanningCustomIssuesActive = isQ2Active ? piPlanningCustomIssues : isQ4Active ? piPlanningCustomIssuesQ4 : piPlanningCustomIssuesQ3;
+  const piPlanningResolvedAllIssuesActive = isQ2Active ? piPlanningResolvedAllIssues : isQ4Active ? piPlanningResolvedAllIssuesQ4 : piPlanningResolvedAllIssuesQ3;
+  const piPlanningItRegressionIssuesActive = isQ2Active ? piPlanningItRegressionIssues : isQ4Active ? piPlanningItRegressionIssuesQ4 : piPlanningItRegressionIssuesQ3;
+  const piPlanningMtfRegressionIssuesActive = isQ2Active ? piPlanningMtfRegressionIssues : isQ4Active ? piPlanningMtfRegressionIssuesQ4 : piPlanningMtfRegressionIssuesQ3;
+  const piPlanningHwIssuesActive = isQ2Active ? piPlanningHwIssues : isQ4Active ? piPlanningHwIssuesQ4 : piPlanningHwIssuesQ3;
+  const piPlanningRdIssuesActive = isQ2Active ? piPlanningRdIssues : isQ4Active ? piPlanningRdIssuesQ4 : piPlanningRdIssuesQ3;
+  const piPlanningAndiSdkIssuesActive = isQ2Active ? piPlanningAndiSdkIssues : isQ4Active ? piPlanningAndiSdkIssuesQ4 : piPlanningAndiSdkIssuesQ3;
+  const piPlanningNoRegressionIssuesActive = isQ2Active ? piPlanningNoRegressionIssues : isQ4Active ? piPlanningNoRegressionIssuesQ4 : piPlanningNoRegressionIssuesQ3;
+  const piPlanningRejectedIssuesActive = isQ2Active ? piPlanningRejectedIssues : isQ4Active ? piPlanningRejectedIssuesQ4 : piPlanningRejectedIssuesQ3;
+  const piPlanningTotalCreatedIssuesActive = isQ2Active ? piPlanningTotalCreatedIssues : isQ4Active ? piPlanningTotalCreatedIssuesQ4 : piPlanningTotalCreatedIssuesQ3;
+  const unplannedInfraIssuesActive = isQ2Active ? unplannedInfraIssues : isQ4Active ? unplannedInfraIssuesQ4 : unplannedInfraIssuesQ3;
+
+  const isLoadingPiCustomActive = isQ2Active ? isLoadingPiCustom : isQ4Active ? isLoadingPiCustomQ4 : isLoadingPiCustomQ3;
+  const isLoadingPiRejectedActive = isQ2Active ? isLoadingPiRejected : isQ4Active ? isLoadingPiRejectedQ4 : isLoadingPiRejectedQ3;
+  const isLoadingPiResolvedAllActive = isQ2Active ? isLoadingPiResolvedAll : isQ4Active ? isLoadingPiResolvedAllQ4 : isLoadingPiResolvedAllQ3;
+  const isLoadingPiMtfRegressionActive = isQ2Active ? isLoadingPiMtfRegression : isQ4Active ? isLoadingPiMtfRegressionQ4 : isLoadingPiMtfRegressionQ3;
+  const isLoadingPiItRegressionActive = isQ2Active ? isLoadingPiItRegression : isQ4Active ? isLoadingPiItRegressionQ4 : isLoadingPiItRegressionQ3;
+  const isLoadingPiHwActive = isQ2Active ? isLoadingPiHw : isQ4Active ? isLoadingPiHwQ4 : isLoadingPiHwQ3;
+  const isLoadingPiRdActive = isQ2Active ? isLoadingPiRd : isQ4Active ? isLoadingPiRdQ4 : isLoadingPiRdQ3;
+  const isLoadingPiAndiSdkActive = isQ2Active ? isLoadingPiAndiSdk : isQ4Active ? isLoadingPiAndiSdkQ4 : isLoadingPiAndiSdkQ3;
+  const isLoadingPiNoRegressionActive = isQ2Active ? isLoadingPiNoRegression : isQ4Active ? isLoadingPiNoRegressionQ4 : isLoadingPiNoRegressionQ3;
+  const isLoadingPiTotalCreatedActive = isQ2Active ? isLoadingPiTotalCreated : isQ4Active ? isLoadingPiTotalCreatedQ4 : isLoadingPiTotalCreatedQ3;
+  const isLoadingPiUnplannedActive = isQ2Active ? false : isQ4Active ? isLoadingPiUnplannedQ4 : isLoadingPiUnplannedQ3;
 
   // Notification states and ref
   const [isFirstSyncDone, setIsFirstSyncDone] = useState<boolean>(false);
@@ -1364,6 +1415,61 @@ export default function App() {
             })(),
           );
 
+          // Fetch the master tracking ticket for Q4
+          promises.push(
+            (async () => {
+              try {
+                setIsLoadingPlannedTicketsQ4(true);
+                setPlannedTicketsErrorQ4(null);
+
+                const issues = await searchIssues(config, "key=SYST-9437", [
+                  "issuelinks",
+                  "changelog",
+                ]);
+                if (!issues || issues.length === 0) {
+                  setMasterLinkIssueQ4(null);
+                  setLinkedIssuesDataQ4([]);
+                  setPlannedTicketsErrorQ4("SYST-9437 was not found in Jira.");
+                  return;
+                }
+
+                const master = issues[0];
+                setMasterLinkIssueQ4(master);
+
+                const links = master.fields.issuelinks || [];
+                const keys = Array.from(
+                  new Set(
+                    links
+                      .flatMap((link) => [
+                        link.inwardIssue?.key,
+                        link.outwardIssue?.key,
+                      ])
+                      .filter((key): key is string => Boolean(key)),
+                  ),
+                );
+
+                if (keys.length === 0) {
+                  setLinkedIssuesDataQ4([]);
+                  return;
+                }
+
+                const linked = await searchIssues(
+                  config,
+                  `key in (${keys.join(",")})`,
+                  ["changelog"],
+                );
+                setLinkedIssuesDataQ4(linked);
+              } catch (err) {
+                console.error("Failed to fetch master tracking ticket SYST-9437:", err);
+                setPlannedTicketsErrorQ4(
+                  "Failed to load tickets linked to SYST-9437.",
+                );
+              } finally {
+                setIsLoadingPlannedTicketsQ4(false);
+              }
+            })(),
+          );
+
           // Fetch Unplanned Infra issues
           promises.push(
             (async () => {
@@ -1393,6 +1499,24 @@ export default function App() {
                 console.error("Failed to fetch unplanned infra issues Q3:", err);
               } finally {
                 setIsLoadingPiUnplannedQ3(false);
+              }
+            })(),
+          );
+
+          // Fetch Unplanned Infra issues Q4
+          promises.push(
+            (async () => {
+              try {
+                setIsLoadingPiUnplannedQ4(true);
+                const unplannedQ4 = await searchIssues(
+                  config,
+                  'labels = "Unplanned_Q4_26_Infra"',
+                );
+                setUnplannedInfraIssuesQ4(unplannedQ4);
+              } catch (err) {
+                console.error("Failed to fetch unplanned infra issues Q4:", err);
+              } finally {
+                setIsLoadingPiUnplannedQ4(false);
               }
             })(),
           );
@@ -1446,7 +1570,7 @@ export default function App() {
               try {
                 setIsLoadingPiResolvedAll(true);
                 const customResolvedAllJql =
-                  'project IN (TEF, HOPE, CIP) AND cf[10900] = "System Test IPBasis25" AND resolution IN (Resolved, Done) AND resolutiondate >= "2026-04-02" AND resolutiondate <= "2026-06-25"';
+                  'project IN (TEF, HOPE, CIP) AND cf[10900] = "System Test IPBasis25" AND resolution IN (Resolved, Done) AND resolutiondate >= "2026-04-01" AND resolutiondate <= "2026-06-25"';
                 const resolvedAllIssues = await searchIssues(
                   config,
                   customResolvedAllJql,
@@ -1827,6 +1951,193 @@ export default function App() {
             })(),
           );
 
+          // Fetch Q4 Custom PI Planning Issues
+          promises.push(
+            (async () => {
+              try {
+                setIsLoadingPiCustomQ4(true);
+                const customJqlQ4 =
+                  'project IN (TEF, HOPE, CIP) AND cf[10900] = "System Test IPBasis25" AND resolution IN (Resolved, Done) AND resolutiondate >= "2026-09-21" AND resolutiondate <= "2026-12-21" AND cf[15300] = "Yes"';
+                const customIssues = await searchIssues(config, customJqlQ4);
+                setPiPlanningCustomIssuesQ4(customIssues);
+              } catch (err) {
+                console.error("Failed to fetch Q4 custom Pi Planning tickets:", err);
+              } finally {
+                setIsLoadingPiCustomQ4(false);
+              }
+            })(),
+          );
+
+          promises.push(
+            (async () => {
+              try {
+                setIsLoadingPiRejectedQ4(true);
+                const customRejectedJqlQ4 =
+                  'project IN (TEF, HOPE, CIP) AND cf[10900] = "System Test IPBasis25" AND resolution IN (Incomplete, "False handling or configuration", Rejected, Obsolete, "No interest", Declined) AND resolutiondate >= "2026-09-21" AND resolutiondate <= "2026-12-21"';
+                const rejectedIssues = await searchIssues(config, customRejectedJqlQ4);
+                setPiPlanningRejectedIssuesQ4(rejectedIssues);
+              } catch (err) {
+                console.error("Failed to fetch Q4 custom Pi Planning rejected tickets:", err);
+              } finally {
+                setIsLoadingPiRejectedQ4(false);
+              }
+            })(),
+          );
+
+          promises.push(
+            (async () => {
+              try {
+                setIsLoadingPiResolvedAllQ4(true);
+                const customResolvedAllJqlQ4 =
+                  'project IN (TEF, HOPE, CIP) AND cf[10900] = "System Test IPBasis25" AND resolution IN (Resolved, Done) AND resolutiondate >= "2026-09-21" AND resolutiondate <= "2026-12-21"';
+                const resolvedAllIssues = await searchIssues(config, customResolvedAllJqlQ4);
+                setPiPlanningResolvedAllIssuesQ4(resolvedAllIssues);
+              } catch (err) {
+                console.error("Failed to fetch Q4 custom Pi Planning resolved all tickets:", err);
+              } finally {
+                setIsLoadingPiResolvedAllQ4(false);
+              }
+            })(),
+          );
+
+          promises.push(
+            (async () => {
+              try {
+                setIsLoadingPiTotalCreatedQ4(true);
+                const customTotalCreatedJqlQ4 =
+                  'project IN (TEF, HOPE, CIP) AND cf[10900] = "System Test IPBasis25" AND created >= "2026-09-21" AND created <= "2026-12-21"';
+                const totalCreatedIssues = await searchIssues(config, customTotalCreatedJqlQ4);
+                setPiPlanningTotalCreatedIssuesQ4(totalCreatedIssues);
+              } catch (err) {
+                console.error("Failed to fetch Q4 custom Pi Planning total created tickets:", err);
+              } finally {
+                setIsLoadingPiTotalCreatedQ4(false);
+              }
+            })(),
+          );
+
+          promises.push(
+            (async () => {
+              try {
+                setIsLoadingPiMtfRegressionQ4(true);
+                const customMtfJqlQ4 =
+                  'project IN (TEF, HOPE, CIP) AND cf[10900] = "System Test IPBasis25" AND labels = "MTF_ISD_Regression_Q4" AND resolutiondate >= "2026-09-21" AND resolutiondate <= "2026-12-21"';
+                const mtfIssues = await searchIssues(config, customMtfJqlQ4);
+                setPiPlanningMtfRegressionIssuesQ4(mtfIssues);
+              } catch (err) {
+                console.error("Failed to fetch Q4 custom Pi Planning MTF ISD Regression tickets:", err);
+              } finally {
+                setIsLoadingPiMtfRegressionQ4(false);
+              }
+            })(),
+          );
+
+          promises.push(
+            (async () => {
+              try {
+                setIsLoadingPiItRegressionQ4(true);
+                const customItJqlQ4 =
+                  'project IN (TEF, HOPE, CIP) AND cf[10900] = "System Test IPBasis25" AND labels = "IT_ISD_Regression_Q4" AND resolutiondate >= "2026-09-21" AND resolutiondate <= "2026-12-21"';
+                const itIssues = await searchIssues(config, customItJqlQ4);
+                setPiPlanningItRegressionIssuesQ4(itIssues);
+              } catch (err) {
+                console.error("Failed to fetch Q4 custom Pi Planning IT ISD Regression tickets:", err);
+              } finally {
+                setIsLoadingPiItRegressionQ4(false);
+              }
+            })(),
+          );
+
+          promises.push(
+            (async () => {
+              try {
+                setIsLoadingPiHwQ4(true);
+                const customHwJqlQ4 =
+                  'project IN (TEF, HOPE, CIP) AND cf[10900] = "System Test IPBasis25" AND labels = "HW_Issue_Q4" AND resolutiondate >= "2026-09-21" AND resolutiondate <= "2026-12-21"';
+                const hwIssues = await searchIssues(config, customHwJqlQ4);
+                setPiPlanningHwIssuesQ4(hwIssues);
+              } catch (err) {
+                console.error("Failed to fetch Q4 custom Pi Planning HW tickets:", err);
+              } finally {
+                setIsLoadingPiHwQ4(false);
+              }
+            })(),
+          );
+
+          promises.push(
+            (async () => {
+              try {
+                setIsLoadingPiRdQ4(true);
+                const customRdJqlQ4 =
+                  'project IN (TEF, HOPE, CIP) AND cf[10900] = "System Test IPBasis25" AND labels = "R&D_Issue_Q4" AND resolutiondate >= "2026-09-21" AND resolutiondate <= "2026-12-21"';
+                const rdIssues = await searchIssues(config, customRdJqlQ4);
+                setPiPlanningRdIssuesQ4(rdIssues);
+              } catch (err) {
+                console.error("Failed to fetch Q4 custom Pi Planning RD tickets:", err);
+              } finally {
+                setIsLoadingPiRdQ4(false);
+              }
+            })(),
+          );
+
+          promises.push(
+            (async () => {
+              try {
+                setIsLoadingPiAndiSdkQ4(true);
+                const customAndiSdkJqlQ4 =
+                  'project IN (TEF, HOPE, CIP) AND cf[10900] = "System Test IPBasis25" AND labels = "AndiSDK_Issue_Q4" AND resolutiondate >= "2026-09-21" AND resolutiondate <= "2026-12-21"';
+                const andiSdkIssues = await searchIssues(config, customAndiSdkJqlQ4);
+                setPiPlanningAndiSdkIssuesQ4(andiSdkIssues);
+              } catch (err) {
+                console.error("Failed to fetch Q4 custom Pi Planning AndiSDK tickets:", err);
+              } finally {
+                setIsLoadingPiAndiSdkQ4(false);
+              }
+            })(),
+          );
+
+          promises.push(
+            (async () => {
+              try {
+                setIsLoadingPiNoRegressionQ4(true);
+                const noRegressionJqlQ4 =
+                  'cf[10900] = "System Test IPBasis25" AND updated >= "2026-09-21" AND updated <= "2026-12-21"';
+                const allCandidates = await searchIssues(config, noRegressionJqlQ4, ["changelog"]);
+                const filtered = allCandidates.filter((i) => {
+                  if (!i || !i.fields) return false;
+                  const val = i.fields.customfield_10900 as any;
+                  const contextVal =
+                    typeof val === "object" && val !== null
+                      ? val.value || val.name || val.id
+                      : val;
+                  if (contextVal !== "System Test IPBasis25") return false;
+
+                  const histories = i.changelog?.histories || [];
+                  return histories.some((h) => {
+                    if (!h.created) return false;
+                    const changeDate = new Date(h.created);
+                    const startDate = new Date("2026-09-21T00:00:00");
+                    const endDate = new Date("2026-12-21T23:59:59");
+                    if (changeDate < startDate || changeDate > endDate) return false;
+
+                    return h.items.some(
+                      (item) =>
+                        (item.field === "customfield_15300" ||
+                          item.field?.toLowerCase() === "regression") &&
+                        item.fromString?.trim().toUpperCase() === "YES" &&
+                        item.toString?.trim().toUpperCase() === "NO",
+                    );
+                  });
+                });
+                setPiPlanningNoRegressionIssuesQ4(filtered);
+              } catch (err) {
+                console.error("Failed to fetch Q4 custom Pi Planning No Regression tickets:", err);
+              } finally {
+                setIsLoadingPiNoRegressionQ4(false);
+              }
+            })(),
+          );
+
           // Fetch Custom Pi Planning Dependency Issues (Dep_Hope_Q2, Dep_CIP_Q2, Dep_TEF_Q2)
           promises.push(
             (async () => {
@@ -1878,7 +2189,7 @@ export default function App() {
   useEffect(() => {
     const fetchLocalDatabase = async () => {
       try {
-        const response = await fetch("/api/analysis");
+        const response = await fetch(`${API_BASE_URL}/api/analysis`);
         if (response.ok) {
           const serverData = await response.json();
           if (serverData && typeof serverData === "object" && Object.keys(serverData).length > 0) {
@@ -1907,7 +2218,7 @@ export default function App() {
     // Async push of updates to the local Server JSON database
     const syncWithLocalServerDatabase = async () => {
       try {
-        await fetch("/api/analysis", {
+        await fetch(`${API_BASE_URL}/api/analysis`, {
           method: "POST",
           headers: {
             "Content-Type": "application/json"
@@ -2050,15 +2361,10 @@ export default function App() {
     try {
       if (targetSprintId === null) {
         if (comment) {
-          console.log(`Adding move comment to issue ${issueId}`);
           await addIssueComment(config, issueId, comment);
         }
-        console.log(`Moving issue ${issueId} to Backlog via Agile API`);
         await moveIssueToBacklog(config, [issueId]);
       } else {
-        console.log(
-          `Moving issue ${issueId} to Sprint ID ${targetSprintId} via Agile API`,
-        );
         await moveIssueToSprint(config, targetSprintId, [issueId]);
       }
     } catch (error) {
@@ -2094,7 +2400,6 @@ export default function App() {
     if (!config) return;
 
     try {
-      console.log(`Assigning issue ${issueId} to ${assignee.displayName}`);
       await updateIssue(config, issueId, {
         fields: {
           assignee: assignee.accountId
@@ -2519,6 +2824,181 @@ export default function App() {
         })(),
       );
 
+      // Fetch Q4 Custom PI Planning Issues during fetchData
+      promises.push(
+        (async () => {
+          try {
+            const customJqlQ4 =
+              'project IN (TEF, HOPE, CIP) AND cf[10900] = "System Test IPBasis25" AND resolution IN (Resolved, Done) AND resolutiondate >= "2026-09-21" AND resolutiondate <= "2026-12-21" AND cf[15300] = "Yes"';
+            const customIssues = await searchIssues(config, customJqlQ4);
+            setPiPlanningCustomIssuesQ4(customIssues);
+          } catch (err) {
+            console.error("Failed to fetch Q4 custom Pi Planning tickets during fetchData:", err);
+          }
+        })(),
+      );
+
+      promises.push(
+        (async () => {
+          try {
+            const customRejectedJqlQ4 =
+              'project IN (TEF, HOPE, CIP) AND cf[10900] = "System Test IPBasis25" AND resolution IN (Incomplete, "False handling or configuration", Rejected, Obsolete, "No interest", Declined) AND resolutiondate >= "2026-09-21" AND resolutiondate <= "2026-12-21"';
+            const rejectedIssues = await searchIssues(config, customRejectedJqlQ4);
+            setPiPlanningRejectedIssuesQ4(rejectedIssues);
+          } catch (err) {
+            console.error("Failed to fetch Q4 custom Pi Planning rejected tickets during fetchData:", err);
+          }
+        })(),
+      );
+
+      promises.push(
+        (async () => {
+          try {
+            const customResolvedAllJqlQ4 =
+              'project IN (TEF, HOPE, CIP) AND cf[10900] = "System Test IPBasis25" AND resolution IN (Resolved, Done) AND resolutiondate >= "2026-09-21" AND resolutiondate <= "2026-12-21"';
+            const resolvedAllIssues = await searchIssues(config, customResolvedAllJqlQ4);
+            setPiPlanningResolvedAllIssuesQ4(resolvedAllIssues);
+          } catch (err) {
+            console.error("Failed to fetch Q4 custom Pi Planning resolved all tickets during fetchData:", err);
+          }
+        })(),
+      );
+
+      promises.push(
+        (async () => {
+          try {
+            const customTotalCreatedJqlQ4 =
+              'project IN (TEF, HOPE, CIP) AND cf[10900] = "System Test IPBasis25" AND created >= "2026-09-21" AND created <= "2026-12-21"';
+            const totalCreatedIssues = await searchIssues(config, customTotalCreatedJqlQ4);
+            setPiPlanningTotalCreatedIssuesQ4(totalCreatedIssues);
+          } catch (err) {
+            console.error("Failed to fetch Q4 custom Pi Planning total created tickets during fetchData:", err);
+          }
+        })(),
+      );
+
+      promises.push(
+        (async () => {
+          try {
+            const customMtfJqlQ4 =
+              'project IN (TEF, HOPE, CIP) AND cf[10900] = "System Test IPBasis25" AND labels = "MTF_ISD_Regression_Q4" AND resolutiondate >= "2026-09-21" AND resolutiondate <= "2026-12-21"';
+            const mtfIssues = await searchIssues(config, customMtfJqlQ4);
+            setPiPlanningMtfRegressionIssuesQ4(mtfIssues);
+          } catch (err) {
+            console.error("Failed to fetch Q4 custom Pi Planning MTF ISD Regression tickets during fetchData:", err);
+          }
+        })(),
+      );
+
+      promises.push(
+        (async () => {
+          try {
+            const customItJqlQ4 =
+              'project IN (TEF, HOPE, CIP) AND cf[10900] = "System Test IPBasis25" AND labels = "IT_ISD_Regression_Q4" AND resolutiondate >= "2026-09-21" AND resolutiondate <= "2026-12-21"';
+            const itIssues = await searchIssues(config, customItJqlQ4);
+            setPiPlanningItRegressionIssuesQ4(itIssues);
+          } catch (err) {
+            console.error("Failed to fetch Q4 custom Pi Planning IT ISD Regression tickets during fetchData:", err);
+          }
+        })(),
+      );
+
+      promises.push(
+        (async () => {
+          try {
+            const customHwJqlQ4 =
+              'project IN (TEF, HOPE, CIP) AND cf[10900] = "System Test IPBasis25" AND labels = "HW_Issue_Q4" AND resolutiondate >= "2026-09-21" AND resolutiondate <= "2026-12-21"';
+            const hwIssues = await searchIssues(config, customHwJqlQ4);
+            setPiPlanningHwIssuesQ4(hwIssues);
+          } catch (err) {
+            console.error("Failed to fetch Q4 custom Pi Planning HW tickets during fetchData:", err);
+          }
+        })(),
+      );
+
+      promises.push(
+        (async () => {
+          try {
+            const customRdJqlQ4 =
+              'project IN (TEF, HOPE, CIP) AND cf[10900] = "System Test IPBasis25" AND labels = "R&D_Issue_Q4" AND resolutiondate >= "2026-09-21" AND resolutiondate <= "2026-12-21"';
+            const rdIssues = await searchIssues(config, customRdJqlQ4);
+            setPiPlanningRdIssuesQ4(rdIssues);
+          } catch (err) {
+            console.error("Failed to fetch Q4 custom Pi Planning RD tickets during fetchData:", err);
+          }
+        })(),
+      );
+
+      promises.push(
+        (async () => {
+          try {
+            const customAndiSdkJqlQ4 =
+              'project IN (TEF, HOPE, CIP) AND cf[10900] = "System Test IPBasis25" AND labels = "AndiSDK_Issue_Q4" AND resolutiondate >= "2026-09-21" AND resolutiondate <= "2026-12-21"';
+            const andiSdkIssues = await searchIssues(config, customAndiSdkJqlQ4);
+            setPiPlanningAndiSdkIssuesQ4(andiSdkIssues);
+          } catch (err) {
+            console.error("Failed to fetch Q4 custom Pi Planning AndiSDK tickets during fetchData:", err);
+          }
+        })(),
+      );
+
+      promises.push(
+        (async () => {
+          try {
+            const noRegressionJqlQ4 =
+              'cf[10900] = "System Test IPBasis25" AND updated >= "2026-09-21" AND updated <= "2026-12-21"';
+            const allCandidates = await searchIssues(config, noRegressionJqlQ4, ["changelog"]);
+            const filtered = allCandidates.filter((i) => {
+              if (!i || !i.fields) return false;
+              const val = i.fields.customfield_10900 as any;
+              const contextVal =
+                typeof val === "object" && val !== null
+                  ? val.value || val.name || val.id
+                  : val;
+              if (contextVal !== "System Test IPBasis25") return false;
+
+              const histories = i.changelog?.histories || [];
+              return histories.some((h) => {
+                if (!h.created) return false;
+                const changeDate = new Date(h.created);
+                const startDate = new Date("2026-09-21T00:00:00");
+                const endDate = new Date("2026-12-21T23:59:59");
+                if (changeDate < startDate || changeDate > endDate) return false;
+
+                return h.items.some(
+                  (item) =>
+                    (item.field === "customfield_15300" ||
+                      item.field?.toLowerCase() === "regression") &&
+                    item.fromString?.trim().toUpperCase() === "YES" &&
+                    item.toString?.trim().toUpperCase() === "NO",
+                );
+              });
+            });
+            setPiPlanningNoRegressionIssuesQ4(filtered);
+          } catch (err) {
+            console.error(
+              "Failed to fetch custom Q4 Pi Planning No Regression tickets during fetchData:",
+              err,
+            );
+          }
+        })(),
+      );
+
+      // Fetch Q4 Unplanned Infra issues during fetchData
+      promises.push(
+        (async () => {
+          try {
+            const unplannedQ4 = await searchIssues(
+              config,
+              'labels = "Unplanned_Q4_26_Infra"',
+            );
+            setUnplannedInfraIssuesQ4(unplannedQ4);
+          } catch (err) {
+            console.error("Failed to fetch unplanned infra issues Q4 during fetchData:", err);
+          }
+        })(),
+      );
+
       // Also fetch Custom Pi Planning Dependencies tickets to keep them updated
       promises.push(
         (async () => {
@@ -2739,6 +3219,33 @@ export default function App() {
       parentKey: "SYST-9216",
     };
   }, [masterLinkIssueQ3, linkedIssuesDataQ3]);
+
+  const linkedIssuesMetricsQ4 = useMemo(() => {
+    if (!masterLinkIssueQ4) return null;
+
+    const resolutionStats: Record<
+      string,
+      { value: number; issues: JiraIssue[] }
+    > = {};
+    linkedIssuesDataQ4.forEach((issue) => {
+      const res = issue.fields?.resolution?.name || "Unresolved";
+      if (!resolutionStats[res]) {
+        resolutionStats[res] = { value: 0, issues: [] };
+      }
+      resolutionStats[res].value += 1;
+      resolutionStats[res].issues.push(issue);
+    });
+
+    const pieData = Object.entries(resolutionStats)
+      .map(([name, data]) => ({ name, value: data.value, issues: data.issues }))
+      .sort((a, b) => b.value - a.value);
+
+    return {
+      total: linkedIssuesDataQ4.length,
+      pieData,
+      parentKey: "SYST-9437",
+    };
+  }, [masterLinkIssueQ4, linkedIssuesDataQ4]);
 
   const linkedAfterDateIssuesQ2 = useMemo(() => {
     if (!masterLinkIssueQ2 || !linkedIssuesDataQ2) return [];
@@ -3020,6 +3527,112 @@ export default function App() {
       },
     };
   }, [linkedIssuesDataQ3]);
+
+  const plannedProjectStatsQ4 = useMemo(() => {
+    const filterByProj = (issues: JiraIssue[], prefix: string) =>
+      issues.filter(
+        (i) =>
+          i &&
+          i.key &&
+          i.key.toUpperCase().startsWith(prefix.toUpperCase() + "-"),
+      );
+
+    const getResolutionData = (issues: JiraIssue[]) => {
+      const rawAggregation: { [key: string]: number } = {};
+      const issuesMap: { [key: string]: JiraIssue[] } = {};
+
+      issues.forEach((issue) => {
+        if (!issue || !issue.fields) return;
+        const res = issue?.fields?.resolution?.name || "Unresolved";
+        rawAggregation[res] = (rawAggregation[res] || 0) + 1;
+        if (!issuesMap[res]) issuesMap[res] = [];
+        issuesMap[res].push(issue);
+      });
+
+      const colorPalette = [
+        "#3b82f6",
+        "#10b981",
+        "#f59e0b",
+        "#ef4444",
+        "#8b5cf6",
+        "#14b8a6",
+        "#94a3b8",
+      ];
+      return Object.entries(rawAggregation)
+        .map(([name, value], idx) => ({
+          name,
+          value: value as number,
+          issues: issuesMap[name],
+          fill:
+            name === "Unresolved"
+              ? "#94A3B8"
+              : name === "Fixed" || name === "Resolved" || name === "Done"
+                ? "#10B981"
+                : colorPalette[idx % colorPalette.length],
+        }))
+        .sort((a, b) => b.value - a.value);
+    };
+
+    const getIssueTypeData = (issues: JiraIssue[]) => {
+      const rawAggregation: { [key: string]: number } = {};
+      const issuesMap: { [key: string]: JiraIssue[] } = {};
+      const total = issues.length;
+      const colorPalette = [
+        "#10B981",
+        "#8B5CF6",
+        "#F59E0B",
+        "#EC4899",
+        "#06B6D4",
+        "#EF4444",
+        "#14B8A6",
+        "#3B82F6",
+      ];
+
+      issues.forEach((issue) => {
+        if (!issue || !issue.fields) return;
+        const type = issue.fields.issuetype?.name || "Unspecified";
+        rawAggregation[type] = (rawAggregation[type] || 0) + 1;
+        if (!issuesMap[type]) issuesMap[type] = [];
+        issuesMap[type].push(issue);
+      });
+
+      return Object.entries(rawAggregation)
+        .map(([name, value], idx) => ({
+          name,
+          value: value as number,
+          percentage:
+            total > 0 ? Number((((value as number) / total) * 100).toFixed(1)) : 0,
+          issues: issuesMap[name],
+          fill: colorPalette[idx % colorPalette.length],
+        }))
+        .sort((a, b) => b.value - a.value);
+    };
+
+    const tefIssues = filterByProj(linkedIssuesDataQ4, "TEF");
+    const hopeIssues = filterByProj(linkedIssuesDataQ4, "HOPE");
+    const cipIssues = filterByProj(linkedIssuesDataQ4, "CIP");
+
+    return {
+      tef: {
+        total: tefIssues.length,
+        issues: tefIssues,
+        pieData: getResolutionData(tefIssues),
+        issueTypeData: getIssueTypeData(tefIssues),
+      },
+      hope: {
+        total: hopeIssues.length,
+        issues: hopeIssues,
+        pieData: getResolutionData(hopeIssues),
+        issueTypeData: getIssueTypeData(hopeIssues),
+      },
+      cip: {
+        total: cipIssues.length,
+        issues: cipIssues,
+        pieData: getResolutionData(cipIssues),
+        issueTypeData: getIssueTypeData(cipIssues),
+      },
+    };
+  }, [linkedIssuesDataQ4]);
 
   const tefFilteredIssues = useMemo(() => {
     return allIssues.filter((i) => {
@@ -3867,6 +4480,81 @@ export default function App() {
     };
   }, [linkedIssuesDataQ3, unplannedInfraIssuesQ3]);
 
+  const q4AchievementsData = useMemo(() => {
+    const planned = linkedIssuesDataQ4 || [];
+    const unplanned = unplannedInfraIssuesQ4 || [];
+    const allQ4Issues = [...planned, ...unplanned];
+
+    // Priority count aggregation
+    const priorityAggregation: Record<string, { name: string; value: number; issues: JiraIssue[]; fill: string }> = {
+      Blocker: { name: "Blocker", value: 0, issues: [], fill: "#EF4444" },
+      Critical: { name: "Critical", value: 0, issues: [], fill: "#F87171" },
+      Major: { name: "Major", value: 0, issues: [], fill: "#EA580C" },
+      High: { name: "High", value: 0, issues: [], fill: "#F59E0B" },
+      Medium: { name: "Medium", value: 0, issues: [], fill: "#3B82F6" },
+      Mid: { name: "Mid", value: 0, issues: [], fill: "#60A5FA" },
+      Minor: { name: "Minor", value: 0, issues: [], fill: "#94A3B8" },
+      Low: { name: "Low", value: 0, issues: [], fill: "#CBD5E1" },
+      Trivial: { name: "Trivial", value: 0, issues: [], fill: "#E2E8F0" },
+      Unspecified: { name: "Unspecified", value: 0, issues: [], fill: "#64748B" },
+    };
+
+    allQ4Issues.forEach((issue) => {
+      if (!issue || !issue.fields) return;
+      const p = issue.fields.priority?.name || "Unspecified";
+      const key = priorityAggregation.hasOwnProperty(p) ? p : "Unspecified";
+      priorityAggregation[key].value += 1;
+      priorityAggregation[key].issues.push(issue);
+    });
+
+    const priorityData = Object.values(priorityAggregation)
+      .filter((d) => d.value > 0)
+      .sort((a, b) => b.value - a.value);
+
+    // Resolution aggregation
+    const resolutionAggregation: Record<string, { name: string; value: number; issues: JiraIssue[]; fill: string }> = {};
+    const colors: Record<string, string> = {
+      Unresolved: "#64748B",
+      Fixed: "#10B981",
+      Resolved: "#3B82F6",
+      Done: "#06B6D4",
+      Closed: "#4B5563",
+    };
+    const extraColors = [
+      "#F59E0B",
+      "#8B5CF6",
+      "#EC4899",
+      "#14B8A6",
+      "#E11D48",
+      "#0284C7",
+    ];
+
+    allQ4Issues.forEach((issue) => {
+      if (!issue || !issue.fields) return;
+      const r = issue.fields.resolution?.name || "Unresolved";
+      if (!resolutionAggregation[r]) {
+        resolutionAggregation[r] = { name: r, value: 0, issues: [], fill: "#94A3B8" };
+      }
+      resolutionAggregation[r].value += 1;
+      resolutionAggregation[r].issues.push(issue);
+    });
+
+    const resolutionData = Object.values(resolutionAggregation)
+      .map((item, idx) => {
+        item.fill = colors[item.name] || extraColors[idx % extraColors.length];
+        return item;
+      })
+      .sort((a, b) => b.value - a.value);
+
+    return {
+      plannedCount: planned.length,
+      unplannedCount: unplanned.length,
+      totalCount: allQ4Issues.length,
+      priorityData,
+      resolutionData,
+    };
+  }, [linkedIssuesDataQ4, unplannedInfraIssuesQ4]);
+
   const creationTrendData = useMemo(() => {
     const monthsData: Record<
       string,
@@ -3926,11 +4614,11 @@ export default function App() {
       });
     };
 
-    processIssues(isQ2Active ? (linkedIssuesDataQ2 || []) : (linkedIssuesDataQ3 || []), "planned");
-    processIssues(isQ2Active ? (unplannedInfraIssues || []) : (unplannedInfraIssuesQ3 || []), "unplanned");
+    processIssues(isQ2Active ? (linkedIssuesDataQ2 || []) : isQ4Active ? (linkedIssuesDataQ4 || []) : (linkedIssuesDataQ3 || []), "planned");
+    processIssues(isQ2Active ? (unplannedInfraIssues || []) : isQ4Active ? (unplannedInfraIssuesQ4 || []) : (unplannedInfraIssuesQ3 || []), "unplanned");
 
     return Object.values(monthsData).sort((a, b) => a.timestamp - b.timestamp);
-  }, [isQ2Active, linkedIssuesDataQ2, linkedIssuesDataQ3, unplannedInfraIssues, unplannedInfraIssuesQ3]);
+  }, [isQ2Active, isQ4Active, linkedIssuesDataQ2, linkedIssuesDataQ3, linkedIssuesDataQ4, unplannedInfraIssues, unplannedInfraIssuesQ3, unplannedInfraIssuesQ4]);
 
   const q2Q3ComparisonData = useMemo(() => {
     const q2Planned = linkedIssuesDataQ2 || [];
@@ -4380,7 +5068,14 @@ export default function App() {
         rejectedRate: q3RejectedRate,
         unplannedShare: q3UnplannedShare,
       },
-      headlineCards: [plannedMetric, resolvedMetric, regressionMetric, rejectedMetric, unplannedMetric, noRegressionMetric],
+      headlineCards: [
+        plannedMetric,
+        { ...resolvedMetric, q2Denominator: piPlanningTotalCreatedIssues.length || allQ2Issues.length, q3Denominator: piPlanningTotalCreatedIssuesQ3.length || allQ3Issues.length },
+        { ...regressionMetric, q2Denominator: piPlanningResolvedAllIssues.length, q3Denominator: piPlanningResolvedAllIssuesQ3.length },
+        { ...rejectedMetric, q2Denominator: piPlanningTotalCreatedIssues.length || allQ2Issues.length, q3Denominator: piPlanningTotalCreatedIssuesQ3.length || allQ3Issues.length },
+        unplannedMetric,
+        noRegressionMetric,
+      ],
       metricComparison,
       issueTypeComparison,
       plannedResolutionComparison,
@@ -4416,8 +5111,7 @@ export default function App() {
   ]);
 
   const piNoRegressionStats = useMemo(() => {
-    const isQ2 = piPlanningTab === "q2";
-    const issues = isQ2 ? piPlanningNoRegressionIssues : piPlanningNoRegressionIssuesQ3;
+    const issues = piPlanningNoRegressionIssuesActive;
     const total = issues.length;
     
     // 1. By Project
@@ -4539,7 +5233,7 @@ export default function App() {
       resolutionData,
       total,
     };
-  }, [piPlanningNoRegressionIssues, piPlanningNoRegressionIssuesQ3, piPlanningTab]);
+  }, [piPlanningNoRegressionIssuesActive]);
 
   const uniqueSprints = useMemo(() => {
     const sprintMap = new Map<number, Sprint>();
@@ -5471,15 +6165,18 @@ export default function App() {
               />
             </>
           )}
-          <div className="pt-1 mt-1 border-t border-slate-700/50">
-            <SidebarItem
-              active={view === "ai_assistant"}
-              onClick={() => setView("ai_assistant")}
-              icon={MessageCircle}
-              label="AI Assistant"
-              expanded={isSidebarOpen}
-            />
-          </div>
+          {/* AI Assistant nav entry hidden per request; view and canUseAi gate remain intact. */}
+          {false && canUseAi && (
+            <div className="pt-1 mt-1 border-t border-slate-700/50">
+              <SidebarItem
+                active={view === "ai_assistant"}
+                onClick={() => setView("ai_assistant")}
+                icon={MessageCircle}
+                label="AI Assistant"
+                expanded={isSidebarOpen}
+              />
+            </div>
+          )}
         </nav>
 
         {isAdmin && (
@@ -5715,12 +6412,25 @@ export default function App() {
                       </p>
                     </div>
                   </div>
-                  <button
-                    onClick={() => setStickyMetric(null)}
-                    className="p-2 text-slate-400 hover:text-white hover:bg-slate-800 rounded-xl transition-all"
-                  >
-                    <CloseIcon size={20} />
-                  </button>
+                  <div className="flex items-center gap-2">
+                    {stickyMetric.jql && (
+                      <a
+                        href={getJiraSearchLink(config?.url || "https://jira.technica-engineering.net", stickyMetric.jql)}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="flex items-center gap-1.5 px-3 py-2 text-xs font-black uppercase tracking-wider text-blue-400 hover:text-white hover:bg-slate-800 rounded-xl transition-all"
+                      >
+                        <ExternalLink size={14} />
+                        View filter in Jira
+                      </a>
+                    )}
+                    <button
+                      onClick={() => setStickyMetric(null)}
+                      className="p-2 text-slate-400 hover:text-white hover:bg-slate-800 rounded-xl transition-all"
+                    >
+                      <CloseIcon size={20} />
+                    </button>
+                  </div>
                 </div>
 
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 max-h-[400px] overflow-y-auto pr-2 scrollbar-thin scrollbar-thumb-slate-700">
@@ -7514,17 +8224,6 @@ export default function App() {
                     Q3 Metrics
                   </button>
                   <button
-                    onClick={() => setPiPlanningTab("compare")}
-                    className={cn(
-                      "px-6 py-4 text-sm font-black uppercase tracking-wider relative transition-all duration-300 rounded-t-xl outline-none focus:outline-none whitespace-nowrap",
-                      piPlanningTab === "compare"
-                        ? "text-blue-600 dark:text-blue-400 border-b-2 border-blue-600 dark:border-blue-405 font-black"
-                        : "text-slate-405 dark:text-slate-450 hover:text-slate-700 dark:hover:text-slate-200",
-                    )}
-                  >
-                    Q2 vs Q3
-                  </button>
-                  <button
                     onClick={() => setPiPlanningTab("q4")}
                     className={cn(
                       "px-6 py-4 text-sm font-black uppercase tracking-wider relative transition-all duration-300 rounded-t-xl outline-none focus:outline-none whitespace-nowrap",
@@ -8279,7 +8978,7 @@ export default function App() {
                           </h4>
                           <p className="text-xs md:text-sm text-slate-500 dark:text-slate-405 font-medium font-sans mt-1.5">
                             Overall summary of planning rejections and completed
-                            tickets for {isQ2 ? "Q2" : "Q3"}.
+                            tickets for {qLabel}.
                           </p>
                         </div>
                         <span className="self-start sm:self-auto px-3.5 py-1.5 bg-emerald-50 text-emerald-600 rounded-full text-xs font-black uppercase tracking-wider border border-emerald-100 italic">
@@ -8295,7 +8994,7 @@ export default function App() {
                           </div>
                           <div className="relative z-10">
                             <p className="text-sm font-black text-black uppercase tracking-wider mb-2">
-                              Resolved {isQ2 ? "Q2" : "Q3"}
+                              Resolved {qLabel}
                             </p>
                             {isLoadingPiResolvedAll ||
                             isLoadingPiTotalCreated ? (
@@ -8518,7 +9217,7 @@ export default function App() {
                           </div>
                           <div className="relative z-10">
                             <p className="text-sm font-black text-black uppercase tracking-wider mb-2">
-                              Rejected {isQ2 ? "Q2" : "Q3"}
+                              Rejected {qLabel}
                             </p>
                             {isLoadingPiRejected || isLoadingPiTotalCreated ? (
                               <div className="h-10 flex items-center justify-start">
@@ -9405,12 +10104,12 @@ export default function App() {
                             </div>
                             <div className="flex-1 text-center md:text-left">
                               <p className="text-sm font-black text-black uppercase tracking-wider mb-1">
-                                Unplanned ticket {isQ2Active ? "Q2" : "Q3"} Summary
+                                Unplanned ticket {qLabel} Summary
                               </p>
                               <p className="text-xs text-slate-500 font-medium leading-relaxed">
                                 Tracking for{" "}
                                 <span className="font-bold text-blue-600 font-mono">
-                                  {isQ2Active ? "Unplanned_Q2_26_Infra" : "Unplanned_Q3_26_Infra"}
+                                  {isQ2 ? "Unplanned_Q2_26_Infra" : "Unplanned_Q3_26_Infra"}
                                 </span>{" "}
                                 tagged items across all projects.
                               </p>
@@ -9428,7 +10127,7 @@ export default function App() {
                                 setStickyMetric({
                                   month: "Global",
                                   issues: unplannedInfraIssuesActive,
-                                  type: `Unplanned Infrastructure (${isQ2Active ? "Q2_26" : "Q3_26"})`,
+                                  type: `Unplanned Infrastructure (${isQ2 ? "Q2_26" : "Q3_26"})`,
                                 })
                               }
                               className="w-full md:w-auto px-6 py-3 bg-slate-900 hover:bg-slate-800 text-white rounded-xl text-[10px] font-black uppercase tracking-widest transition-all hover:shadow-lg active:scale-[0.98] shrink-0 cursor-pointer"
@@ -10089,7 +10788,7 @@ export default function App() {
                                   <div className="px-6 py-5 border-b border-blue-50 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                                     <div>
                                       <p className="text-sm font-black text-black uppercase tracking-wider">
-                                        Linked SYST-9216 Tickets
+                                        Linked {plannedTicketsParentKey} Tickets
                                       </p>
                                       <p className="text-[11px] font-bold text-slate-400 mt-1">
                                         Issues fetched from Jira links on {plannedTicketsParentKey}.
@@ -10952,8 +11651,8 @@ export default function App() {
                               <div 
                                 onClick={() => setStickyMetric({
                                   month: `${qLabel} Overall`,
-                                  issues: currentAchievementsData.plannedCount || currentAchievementsData.unplannedCount 
-                                    ? [...(linkedIssuesData || []), ...(isQ2Active ? (unplannedInfraIssues || []) : (unplannedInfraIssuesQ3 || []))] 
+                                  issues: currentAchievementsData.plannedCount || currentAchievementsData.unplannedCount
+                                    ? [...(linkedIssuesData || []), ...(unplannedInfraIssuesActive || [])]
                                     : [],
                                   type: `All ${qLabel} Tickets Combined`
                                 })}
@@ -10986,7 +11685,7 @@ export default function App() {
                               <div 
                                 onClick={() => setStickyMetric({
                                   month: `${qLabel} Unplanned`,
-                                  issues: isQ2Active ? (unplannedInfraIssues || []) : (unplannedInfraIssuesQ3 || []),
+                                  issues: unplannedInfraIssuesActive || [],
                                   type: `${qLabel} Unplanned Infrastructure Tickets`
                                 })}
                                 className="bg-white hover:bg-slate-50 p-4 rounded-2xl border border-rose-50 cursor-pointer shadow-sm transition-all hover:scale-[1.01]"
@@ -11670,7 +12369,16 @@ export default function App() {
                               className="rounded-2xl bg-blue-50 dark:bg-blue-500/10 border border-blue-100 dark:border-blue-500/20 p-4 text-left hover:border-blue-400 transition-all active:scale-[0.98]"
                             >
                               <span className="text-[10px] uppercase tracking-widest font-black text-blue-500">Q2</span>
-                              <span className="block text-3xl font-black text-blue-700 dark:text-blue-300 mt-1">{metric.q2}</span>
+                              <div className="flex items-baseline gap-2 mt-1 flex-wrap">
+                                <span className="text-3xl font-black text-blue-700 dark:text-blue-300">
+                                  {metric.q2Denominator != null ? `${metric.q2} / ${metric.q2Denominator}` : metric.q2}
+                                </span>
+                                {metric.q2Denominator != null && metric.q2Denominator > 0 && (
+                                  <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-blue-100 text-blue-700 border border-blue-200">
+                                    {Math.round((metric.q2 / metric.q2Denominator) * 100)}%
+                                  </span>
+                                )}
+                              </div>
                               <div className="flex flex-wrap gap-1.5 mt-2 text-[10px] font-bold">
                                 <span className="text-blue-600">TEF: {q2Proj.tef}{pct(q2Proj.tef, q2Total)}</span>
                                 <span className="text-purple-600">HOPE: {q2Proj.hope}{pct(q2Proj.hope, q2Total)}</span>
@@ -11688,7 +12396,16 @@ export default function App() {
                               className="rounded-2xl bg-cyan-50 dark:bg-cyan-500/10 border border-cyan-100 dark:border-cyan-500/20 p-4 text-left hover:border-cyan-400 transition-all active:scale-[0.98]"
                             >
                               <span className="text-[10px] uppercase tracking-widest font-black text-cyan-500">Q3</span>
-                              <span className="block text-3xl font-black text-cyan-700 dark:text-cyan-300 mt-1">{metric.q3}</span>
+                              <div className="flex items-baseline gap-2 mt-1 flex-wrap">
+                                <span className="text-3xl font-black text-cyan-700 dark:text-cyan-300">
+                                  {metric.q3Denominator != null ? `${metric.q3} / ${metric.q3Denominator}` : metric.q3}
+                                </span>
+                                {metric.q3Denominator != null && metric.q3Denominator > 0 && (
+                                  <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-cyan-100 text-cyan-700 border border-cyan-200">
+                                    {Math.round((metric.q3 / metric.q3Denominator) * 100)}%
+                                  </span>
+                                )}
+                              </div>
                               <div className="flex flex-wrap gap-1.5 mt-2 text-[10px] font-bold">
                                 <span className="text-blue-600">TEF: {q3Proj.tef}{pct(q3Proj.tef, q3Total)}</span>
                                 <span className="text-purple-600">HOPE: {q3Proj.hope}{pct(q3Proj.hope, q3Total)}</span>
@@ -12054,19 +12771,671 @@ export default function App() {
                 );
               })()}
 
-                {piPlanningTab === "q4" && (
-                  <div className="flex flex-col items-center justify-center py-24 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl shadow-sm animate-in fade-in duration-300">
-                    <div className="w-16 h-16 bg-blue-50/50 dark:bg-slate-800 text-blue-500 dark:text-blue-400 rounded-2xl flex items-center justify-center mb-4 border border-blue-100/30 dark:border-slate-700">
-                      <Calendar size={28} />
+              {piPlanningTab === "q4" && (() => {
+                const totalCreated = piPlanningTotalCreatedIssuesQ4.length;
+                const resolvedAll = piPlanningResolvedAllIssuesQ4.length;
+                const rejectedAll = piPlanningRejectedIssuesQ4.length;
+                const confirmedRegression = piPlanningCustomIssuesQ4.length;
+                const noRegression = piPlanningNoRegressionIssuesQ4.length;
+                const anyCoreLoading =
+                  isLoadingPiTotalCreatedQ4 ||
+                  isLoadingPiResolvedAllQ4 ||
+                  isLoadingPiRejectedQ4 ||
+                  isLoadingPiCustomQ4;
+
+                const pct = (n: number, d: number) => (d > 0 ? Math.round((n / d) * 100) : 0);
+
+                const Q4_SCOPE = 'project IN (TEF, HOPE, CIP) AND cf[10900] = "System Test IPBasis25"';
+                const Q4_WINDOW = 'resolutiondate >= "2026-09-21" AND resolutiondate <= "2026-12-21"';
+                const REJECTED_RESOLUTIONS_JQL =
+                  'resolution IN (Incomplete, "False handling or configuration", Rejected, Obsolete, "No interest", Declined)';
+                const resolvedJql = `${Q4_SCOPE} AND resolution IN (Resolved, Done) AND ${Q4_WINDOW}`;
+                const rejectedJql = `${Q4_SCOPE} AND ${REJECTED_RESOLUTIONS_JQL} AND ${Q4_WINDOW}`;
+                const regressionJql = `${Q4_SCOPE} AND resolution IN (Resolved, Done) AND ${Q4_WINDOW} AND cf[15300] = "Yes"`;
+                const noRegressionJql = 'cf[10900] = "System Test IPBasis25" AND updated >= "2026-09-21" AND updated <= "2026-12-21"';
+                const totalCreatedJql = `${Q4_SCOPE} AND created >= "2026-09-21" AND created <= "2026-12-21"`;
+                const categoryJql = (label: string) => `${Q4_SCOPE} AND labels = "${label}" AND ${Q4_WINDOW}`;
+                const resolutionClause = (status: string) =>
+                  status === "Unresolved" ? "resolution is EMPTY" : `resolution = "${status}"`;
+
+                // A confirmed-regression ticket that has since been tagged with one of the category
+                // labels belongs only to that category bar — it drops out of "Confirmed" so it isn't
+                // double-counted once triaged.
+                const REGRESSION_CATEGORY_LABELS = new Set([
+                  "MTF_ISD_Regression_Q4",
+                  "IT_ISD_Regression_Q4",
+                  "HW_Issue_Q4",
+                  "R&D_Issue_Q4",
+                  "AndiSDK_Issue_Q4",
+                ]);
+                const hasRegressionCategoryLabel = (issue: JiraIssue) =>
+                  (issue.fields?.labels || []).some((l) => REGRESSION_CATEGORY_LABELS.has(l));
+                const uncategorizedConfirmedRegression = piPlanningCustomIssuesQ4.filter(
+                  (i) => !hasRegressionCategoryLabel(i),
+                );
+                const confirmedUncategorizedJql = `${regressionJql} AND labels NOT IN (${Array.from(REGRESSION_CATEGORY_LABELS).join(", ")})`;
+
+                const regressionByCategory = [
+                  { name: "Confirmed", value: uncategorizedConfirmedRegression.length, issues: uncategorizedConfirmedRegression, fill: "#7C3AED", jql: confirmedUncategorizedJql },
+                  { name: "MTF ISD", value: piPlanningMtfRegressionIssuesQ4.length, issues: piPlanningMtfRegressionIssuesQ4, fill: "#0EA5E9", jql: categoryJql("MTF_ISD_Regression_Q4") },
+                  { name: "IT ISD", value: piPlanningItRegressionIssuesQ4.length, issues: piPlanningItRegressionIssuesQ4, fill: "#8B5CF6", jql: categoryJql("IT_ISD_Regression_Q4") },
+                  { name: "HW", value: piPlanningHwIssuesQ4.length, issues: piPlanningHwIssuesQ4, fill: "#F59E0B", jql: categoryJql("HW_Issue_Q4") },
+                  { name: "R&D", value: piPlanningRdIssuesQ4.length, issues: piPlanningRdIssuesQ4, fill: "#F43F5E", jql: categoryJql("R&D_Issue_Q4") },
+                  { name: "AndiSDK", value: piPlanningAndiSdkIssuesQ4.length, issues: piPlanningAndiSdkIssuesQ4, fill: "#14B8A6", jql: categoryJql("AndiSDK_Issue_Q4") },
+                ];
+
+                const filterByProject = (issues: JiraIssue[], prefix: string) =>
+                  issues.filter((i) => i?.key?.toUpperCase().startsWith(prefix + "-"));
+                const countByProject = (issues: JiraIssue[]) => ({
+                  tef: filterByProject(issues, "TEF").length,
+                  hope: filterByProject(issues, "HOPE").length,
+                  cip: filterByProject(issues, "CIP").length,
+                });
+
+                // Outcomes by Project is scoped to Unplanned_Q4_26_Infra-labeled tickets only,
+                // classified directly off that same set (same source as Unplanned Load by Project)
+                // rather than intersecting with the separately date-scoped Resolved/Rejected/Regression
+                // fetches, which excluded unplanned tickets resolved outside the Q4 JQL window.
+                const RESOLVED_RESOLUTIONS = new Set(["RESOLVED", "DONE"]);
+                const REJECTED_RESOLUTIONS = new Set([
+                  "INCOMPLETE",
+                  "FALSE HANDLING OR CONFIGURATION",
+                  "REJECTED",
+                  "OBSOLETE",
+                  "NO INTEREST",
+                  "DECLINED",
+                ]);
+                const resolutionNameOf = (issue: JiraIssue) =>
+                  (issue.fields?.resolution?.name || "").trim().toUpperCase();
+                const isRegressionFlagged = (issue: JiraIssue) => {
+                  const regField = (issue.fields as any)?.customfield_15300;
+                  const val =
+                    typeof regField === "object" && regField !== null
+                      ? regField.value || regField.name || regField.id
+                      : regField;
+                  return val?.toString().trim().toUpperCase() === "YES";
+                };
+                const unplannedResolved = unplannedInfraIssuesQ4.filter((i) => RESOLVED_RESOLUTIONS.has(resolutionNameOf(i)));
+                const unplannedRejected = unplannedInfraIssuesQ4.filter((i) => REJECTED_RESOLUTIONS.has(resolutionNameOf(i)));
+                const unplannedRegression = unplannedInfraIssuesQ4.filter(
+                  (i) => RESOLVED_RESOLUTIONS.has(resolutionNameOf(i)) && isRegressionFlagged(i),
+                );
+                const resolvedByProj = countByProject(unplannedResolved);
+                const rejectedByProj = countByProject(unplannedRejected);
+                const regressionByProj = countByProject(unplannedRegression);
+                const outcomesByProject = (["TEF", "HOPE", "CIP"] as const).map((proj) => {
+                  const key = proj.toLowerCase() as "tef" | "hope" | "cip";
+                  const projectScope = `project = ${proj} AND labels = "Unplanned_Q4_26_Infra"`;
+                  return {
+                    name: proj,
+                    Resolved: resolvedByProj[key],
+                    Rejected: rejectedByProj[key],
+                    Regression: regressionByProj[key],
+                    resolvedIssues: filterByProject(unplannedResolved, proj),
+                    rejectedIssues: filterByProject(unplannedRejected, proj),
+                    regressionIssues: filterByProject(unplannedRegression, proj),
+                    resolvedJql: `${projectScope} AND resolution IN (Resolved, Done)`,
+                    rejectedJql: `${projectScope} AND ${REJECTED_RESOLUTIONS_JQL}`,
+                    regressionJql: `${projectScope} AND resolution IN (Resolved, Done) AND cf[15300] = "Yes"`,
+                  };
+                });
+                const outcomesTotals = {
+                  Resolved: outcomesByProject.reduce((s, r) => s + r.Resolved, 0),
+                  Rejected: outcomesByProject.reduce((s, r) => s + r.Rejected, 0),
+                  Regression: outcomesByProject.reduce((s, r) => s + r.Regression, 0),
+                } as Record<string, number>;
+
+                const unplannedStatusNames = Array.from(
+                  new Set([
+                    ...unplannedTefResolutionData.map((d) => d.name),
+                    ...unplannedHopeResolutionData.map((d) => d.name),
+                    ...unplannedCipResolutionData.map((d) => d.name),
+                  ]),
+                );
+                const unplannedByStatus = unplannedStatusNames.map((status) => {
+                  const tef = unplannedTefResolutionData.find((d) => d.name === status);
+                  const hope = unplannedHopeResolutionData.find((d) => d.name === status);
+                  const cip = unplannedCipResolutionData.find((d) => d.name === status);
+                  const clause = resolutionClause(status);
+                  return {
+                    name: status,
+                    TEF: tef?.value || 0,
+                    HOPE: hope?.value || 0,
+                    CIP: cip?.value || 0,
+                    tefIssues: tef?.issues || [],
+                    hopeIssues: hope?.issues || [],
+                    cipIssues: cip?.issues || [],
+                    tefJql: `project = TEF AND labels = "Unplanned_Q4_26_Infra" AND ${clause}`,
+                    hopeJql: `project = HOPE AND labels = "Unplanned_Q4_26_Infra" AND ${clause}`,
+                    cipJql: `project = CIP AND labels = "Unplanned_Q4_26_Infra" AND ${clause}`,
+                  };
+                });
+
+                const unplannedTotals = {
+                  TEF: unplannedByStatus.reduce((s, r) => s + r.TEF, 0),
+                  HOPE: unplannedByStatus.reduce((s, r) => s + r.HOPE, 0),
+                  CIP: unplannedByStatus.reduce((s, r) => s + r.CIP, 0),
+                } as Record<string, number>;
+
+                // TEF component tracking: Robot Connector and Simulations individually,
+                // every Core.* sub-component rolled into one bucket.
+                const CORE_COMPONENTS = TEF_COMPONENTS.filter((c) => c.toLowerCase().startsWith("core."));
+                const tefQ4Issues = piPlanningTotalCreatedIssuesQ4.filter((i) => i.key?.toUpperCase().startsWith("TEF-"));
+                const issueHasComponent = (issue: JiraIssue, name: string) =>
+                  (issue.fields as any)?.components?.some((c: any) => c?.name?.toLowerCase() === name.toLowerCase());
+                const issueHasCoreComponent = (issue: JiraIssue) =>
+                  (issue.fields as any)?.components?.some((c: any) => c?.name?.toLowerCase().startsWith("core."));
+                const robotConnectorIssues = tefQ4Issues.filter((i) => issueHasComponent(i, "Robot Connector"));
+                const simulationsIssues = tefQ4Issues.filter((i) => issueHasComponent(i, "Simulations"));
+                const coreIssues = tefQ4Issues.filter((i) => issueHasCoreComponent(i));
+                const tefScope = `project = TEF AND cf[10900] = "System Test IPBasis25" AND created >= "2026-09-21" AND created <= "2026-12-21"`;
+                const tefComponentBuckets = [
+                  { name: "Robot Connector", issues: robotConnectorIssues, jqlBase: `${tefScope} AND component = "Robot Connector"`, color: "#0EA5E9", tone: "border-sky-100 dark:border-sky-500/20 bg-sky-50/60 dark:bg-sky-500/10 hover:border-sky-300" },
+                  { name: "Simulations", issues: simulationsIssues, jqlBase: `${tefScope} AND component = "Simulations"`, color: "#8B5CF6", tone: "border-violet-100 dark:border-violet-500/20 bg-violet-50/60 dark:bg-violet-500/10 hover:border-violet-300" },
+                  { name: "Core.*", issues: coreIssues, jqlBase: `${tefScope} AND component IN (${CORE_COMPONENTS.map((c) => `"${c}"`).join(", ")})`, color: "#D946EF", tone: "border-fuchsia-100 dark:border-fuchsia-500/20 bg-fuchsia-50/60 dark:bg-fuchsia-500/10 hover:border-fuchsia-300" },
+                ];
+                const tefComponentBreakdown = tefComponentBuckets.map((bucket) => {
+                  const resolved = bucket.issues.filter((i) => RESOLVED_RESOLUTIONS.has(resolutionNameOf(i)));
+                  const rejected = bucket.issues.filter((i) => REJECTED_RESOLUTIONS.has(resolutionNameOf(i)));
+                  const regression = bucket.issues.filter(
+                    (i) => RESOLVED_RESOLUTIONS.has(resolutionNameOf(i)) && isRegressionFlagged(i),
+                  );
+                  return {
+                    name: bucket.name,
+                    color: bucket.color,
+                    Resolved: resolved.length,
+                    Rejected: rejected.length,
+                    Regression: regression.length,
+                    totalIssues: bucket.issues,
+                    resolvedIssues: resolved,
+                    rejectedIssues: rejected,
+                    regressionIssues: regression,
+                    totalJql: bucket.jqlBase,
+                    resolvedJql: `${bucket.jqlBase} AND resolution IN (Resolved, Done)`,
+                    rejectedJql: `${bucket.jqlBase} AND ${REJECTED_RESOLUTIONS_JQL}`,
+                    regressionJql: `${bucket.jqlBase} AND resolution IN (Resolved, Done) AND cf[15300] = "Yes"`,
+                  };
+                });
+                const tefComponentTotals = {
+                  Resolved: tefComponentBreakdown.reduce((s, r) => s + r.Resolved, 0),
+                  Rejected: tefComponentBreakdown.reduce((s, r) => s + r.Rejected, 0),
+                  Regression: tefComponentBreakdown.reduce((s, r) => s + r.Regression, 0),
+                } as Record<string, number>;
+
+                const shouldShowQ4PlannedTickets = Boolean(
+                  isLoadingPlannedTicketsQ4 || plannedTicketsErrorQ4 || masterLinkIssueQ4 || linkedIssuesMetricsQ4,
+                );
+                const totalLinkedQ4 = linkedIssuesMetricsQ4?.total ?? linkedIssuesDataQ4.length;
+                const plannedResolutionOptions = Array.from(
+                  new Set(linkedIssuesDataQ4.map((i) => i.fields?.resolution?.name || "Unresolved")),
+                ).sort();
+                const plannedParentKey = linkedIssuesMetricsQ4?.parentKey || "SYST-9437";
+                const plannedBaseJql = `issue in linkedIssues(${plannedParentKey})`;
+                const plannedProjectClause = q4PlannedProjectFilter !== "All" ? ` AND project = ${q4PlannedProjectFilter}` : "";
+                const plannedFilteredJql = `${plannedBaseJql}${plannedProjectClause}${
+                  q4PlannedResolutionFilter !== "All" ? ` AND ${resolutionClause(q4PlannedResolutionFilter)}` : ""
+                }`;
+                const filteredPlannedIssues = linkedIssuesDataQ4.filter((issue) => {
+                  if (q4PlannedProjectFilter !== "All" && !issue.key?.toUpperCase().startsWith(q4PlannedProjectFilter + "-")) {
+                    return false;
+                  }
+                  const resolutionName = issue.fields?.resolution?.name || "Unresolved";
+                  if (q4PlannedResolutionFilter !== "All" && resolutionName !== q4PlannedResolutionFilter) {
+                    return false;
+                  }
+                  return true;
+                });
+                const filteredPlannedResolutionAgg: Record<string, { value: number; issues: JiraIssue[] }> = {};
+                filteredPlannedIssues.forEach((issue) => {
+                  const r = issue.fields?.resolution?.name || "Unresolved";
+                  if (!filteredPlannedResolutionAgg[r]) filteredPlannedResolutionAgg[r] = { value: 0, issues: [] };
+                  filteredPlannedResolutionAgg[r].value += 1;
+                  filteredPlannedResolutionAgg[r].issues.push(issue);
+                });
+                const filteredPlannedResolutionBars = Object.entries(filteredPlannedResolutionAgg)
+                  .map(([name, d]) => ({
+                    name,
+                    value: d.value,
+                    issues: d.issues,
+                    jql: `${plannedBaseJql}${plannedProjectClause} AND ${resolutionClause(name)}`,
+                  }))
+                  .sort((a, b) => b.value - a.value);
+
+                // Achievement = share of tickets that reached any resolution at all (excludes the
+                // "Unresolved" bucket), as distinct from the Resolved/Rejected/Regression split above.
+                const plannedAchievedIssues = filteredPlannedIssues.filter(
+                  (i) => (i.fields?.resolution?.name || "Unresolved") !== "Unresolved",
+                );
+                const plannedAchievementPct = pct(plannedAchievedIssues.length, filteredPlannedIssues.length);
+                const plannedAchievementJql = `${plannedBaseJql}${plannedProjectClause} AND resolution is not EMPTY`;
+
+                const unplannedAchievedIssues = unplannedInfraIssuesQ4.filter(
+                  (i) => (i.fields?.resolution?.name || "Unresolved") !== "Unresolved",
+                );
+                const unplannedAchievementPct = pct(unplannedAchievedIssues.length, unplannedInfraIssuesQ4.length);
+                const unplannedAchievementJql = 'project IN (TEF, HOPE, CIP) AND labels = "Unplanned_Q4_26_Infra" AND resolution is not EMPTY';
+
+                return (
+                  <div className="space-y-10 animate-in fade-in duration-300">
+                    {/* HERO: QUARTER HEADLINE */}
+                    <div className="relative overflow-hidden rounded-[2rem] border border-violet-100 dark:border-violet-500/20 bg-violet-50/40 dark:bg-violet-500/5 p-8 sm:p-10">
+                      <TrendingUp className="absolute -right-6 -top-6 text-violet-600 opacity-[0.06]" size={180} />
+                      <div className="relative z-10 flex flex-col lg:flex-row lg:items-end justify-between gap-8">
+                        <div>
+                          <span className="text-xs font-black uppercase tracking-widest text-violet-600">
+                            Q4 · Current Quarter
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => setStickyMetric({ month: "Q4", issues: piPlanningTotalCreatedIssuesQ4, type: "Q4 Total Created", jql: totalCreatedJql })}
+                            className="mt-3 flex items-baseline gap-4 group"
+                          >
+                            <span className="text-6xl sm:text-7xl font-black text-slate-900 dark:text-white tracking-tighter tabular-nums group-hover:text-violet-600 transition-colors">
+                              {anyCoreLoading ? (
+                                <RefreshCw className="animate-spin text-violet-600" size={48} />
+                              ) : (
+                                totalCreated
+                              )}
+                            </span>
+                            <span className="text-sm font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider pb-2">
+                              tickets created
+                            </span>
+                          </button>
+                          <p className="mt-2 text-sm text-slate-500 dark:text-slate-400 font-medium max-w-md">
+                            Tracking window 21 Sep 2026 &ndash; 21 Dec 2026 across TEF, HOPE, and CIP.
+                          </p>
+                        </div>
+                        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 w-full lg:w-auto">
+                          {[
+                            { label: "Resolved", value: resolvedAll, tone: "text-emerald-600 bg-emerald-50 dark:bg-emerald-500/10 border-emerald-100 dark:border-emerald-500/20", issues: piPlanningResolvedAllIssuesQ4, jql: resolvedJql },
+                            { label: "Rejected", value: rejectedAll, tone: "text-rose-600 bg-rose-50 dark:bg-rose-500/10 border-rose-100 dark:border-rose-500/20", issues: piPlanningRejectedIssuesQ4, jql: rejectedJql },
+                            { label: "Regression", value: confirmedRegression, tone: "text-orange-600 bg-orange-50 dark:bg-orange-500/10 border-orange-100 dark:border-orange-500/20", issues: piPlanningCustomIssuesQ4, jql: regressionJql },
+                            { label: "No Regression", value: noRegression, tone: "text-sky-600 bg-sky-50 dark:bg-sky-500/10 border-sky-100 dark:border-sky-500/20", issues: piPlanningNoRegressionIssuesQ4, jql: noRegressionJql },
+                          ].map((chip) => (
+                            <button
+                              key={chip.label}
+                              type="button"
+                              onClick={() => setStickyMetric({ month: "Q4", issues: chip.issues, type: `Q4 ${chip.label}`, jql: chip.jql })}
+                              className={cn("rounded-2xl border px-4 py-3 text-left transition-all hover:-translate-y-0.5 hover:shadow-md", chip.tone)}
+                            >
+                              <div className="text-2xl font-black tabular-nums">{chip.value}</div>
+                              <div className="text-[10px] font-black uppercase tracking-widest opacity-80">{chip.label}</div>
+                              <div className="text-[10px] font-bold opacity-60 mt-0.5">{pct(chip.value, totalCreated)}% of total</div>
+                            </button>
+                          ))}
+                        </div>
+                      </div>
                     </div>
-                    <h4 className="text-base font-bold text-slate-850 dark:text-slate-200 mb-1">
-                      Q4 Metrics
-                    </h4>
-                    <p className="text-xs text-slate-450 dark:text-slate-500 max-w-xs text-center font-medium">
-                      Keep Q4 metrics empty for the moment.
-                    </p>
+
+                    {/* REGRESSION SIGNALS BY CATEGORY */}
+                    <div className="space-y-4">
+                      <div className="border-b border-slate-150 pb-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                        <div>
+                          <h4 className="text-base sm:text-lg md:text-xl font-black text-slate-800 dark:text-slate-100 uppercase tracking-wider flex items-center gap-2.5">
+                            <Target size={18} className="text-violet-600" />
+                            Regression by Category
+                          </h4>
+                        </div>
+                      </div>
+                      <div className="bg-white dark:bg-slate-900 p-6 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-sm">
+                        <div className="w-full h-[280px]">
+                          <ResponsiveContainer width="100%" height="100%">
+                            <BarChart data={regressionByCategory} margin={{ top: 10, right: 10, left: -10, bottom: 0 }}>
+                              <CartesianGrid strokeDasharray="3 3" vertical={false} className="stroke-slate-100 dark:stroke-slate-800" />
+                              <XAxis dataKey="name" tick={{ fontSize: 12, fontWeight: 700 }} axisLine={false} tickLine={false} />
+                              <YAxis allowDecimals={false} tick={{ fontSize: 11 }} axisLine={false} tickLine={false} />
+                              <Tooltip
+                                cursor={{ fill: "rgba(124,58,237,0.06)" }}
+                                contentStyle={{ borderRadius: 12, border: "1px solid #E2E8F0", fontSize: 12, fontWeight: 600 }}
+                                formatter={(value: any) => [`${value} (${pct(value, totalCreated)}% of total)`, "Tickets"]}
+                              />
+                              <Bar
+                                dataKey="value"
+                                radius={[10, 10, 0, 0]}
+                                maxBarSize={64}
+                                onClick={(data: any) =>
+                                  setStickyMetric({
+                                    month: "Q4 Regression",
+                                    issues: data?.payload?.issues || [],
+                                    type: `Q4 ${data?.payload?.name} Regression`,
+                                    jql: data?.payload?.jql,
+                                  })
+                                }
+                                className="cursor-pointer"
+                              >
+                                {regressionByCategory.map((entry, idx) => (
+                                  <Cell key={idx} fill={entry.fill} />
+                                ))}
+                              </Bar>
+                            </BarChart>
+                          </ResponsiveContainer>
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* OUTCOMES + UNPLANNED LOAD BY PROJECT */}
+                    <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
+                      <div className="bg-white dark:bg-slate-900 p-6 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-sm">
+                        <div className="mb-4">
+                          <h5 className="text-sm font-black text-black dark:text-white uppercase tracking-wider">
+                            Outcomes by Project
+                          </h5>
+                          <p className="text-[11px] text-slate-500 dark:text-slate-400 font-medium mt-1">
+                            Resolved, rejected, and confirmed regression counts among <span className="font-mono text-violet-600">Unplanned_Q4_26_Infra</span> tickets, by project.
+                          </p>
+                        </div>
+                        <div className="w-full h-[260px]">
+                          <ResponsiveContainer width="100%" height="100%">
+                            <BarChart data={outcomesByProject} margin={{ top: 10, right: 10, left: -10, bottom: 0 }}>
+                              <CartesianGrid strokeDasharray="3 3" vertical={false} className="stroke-slate-100 dark:stroke-slate-800" />
+                              <XAxis dataKey="name" tick={{ fontSize: 12, fontWeight: 700 }} axisLine={false} tickLine={false} />
+                              <YAxis allowDecimals={false} tick={{ fontSize: 11 }} axisLine={false} tickLine={false} />
+                              <Tooltip
+                                contentStyle={{ borderRadius: 12, border: "1px solid #E2E8F0", fontSize: 12, fontWeight: 600 }}
+                                formatter={(value: any, name: any) => [`${value} (${pct(value, outcomesTotals[name as string])}%)`, name]}
+                              />
+                              <Legend wrapperStyle={{ fontSize: 11, fontWeight: 700 }} />
+                              <Bar dataKey="Resolved" fill="#10B981" radius={[6, 6, 0, 0]} maxBarSize={28} className="cursor-pointer" onClick={(data: any) => setStickyMetric({ month: "Q4", issues: data?.payload?.resolvedIssues || [], type: `${data?.payload?.name} Q4 Resolved`, jql: data?.payload?.resolvedJql })} />
+                              <Bar dataKey="Rejected" fill="#F43F5E" radius={[6, 6, 0, 0]} maxBarSize={28} className="cursor-pointer" onClick={(data: any) => setStickyMetric({ month: "Q4", issues: data?.payload?.rejectedIssues || [], type: `${data?.payload?.name} Q4 Rejected`, jql: data?.payload?.rejectedJql })} />
+                              <Bar dataKey="Regression" fill="#F59E0B" radius={[6, 6, 0, 0]} maxBarSize={28} className="cursor-pointer" onClick={(data: any) => setStickyMetric({ month: "Q4", issues: data?.payload?.regressionIssues || [], type: `${data?.payload?.name} Q4 Regression`, jql: data?.payload?.regressionJql })} />
+                            </BarChart>
+                          </ResponsiveContainer>
+                        </div>
+                      </div>
+
+                      <div className="bg-white dark:bg-slate-900 p-6 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-sm">
+                        <div className="flex items-start justify-between gap-4 mb-4">
+                          <div>
+                            <h5 className="text-sm font-black text-black dark:text-white uppercase tracking-wider">
+                              Unplanned Load by Project
+                            </h5>
+                            <p className="text-[11px] text-slate-500 dark:text-slate-400 font-medium mt-1">
+                              <span className="font-mono text-violet-600">Unplanned_Q4_26_Infra</span> tickets, grouped by resolution status.
+                            </p>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => setStickyMetric({ month: "Q4 Unplanned", issues: unplannedAchievedIssues, type: "Q4 Unplanned Achievement", jql: unplannedAchievementJql })}
+                            className="text-right group shrink-0"
+                          >
+                            <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Achievement</p>
+                            <div className="text-xl font-black text-emerald-600 tabular-nums group-hover:text-emerald-700 transition-colors">
+                              {unplannedAchievementPct}%
+                            </div>
+                            <div className="mt-1.5 h-1.5 w-20 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden ml-auto">
+                              <div className="h-full bg-emerald-500 rounded-full transition-all" style={{ width: `${unplannedAchievementPct}%` }} />
+                            </div>
+                          </button>
+                        </div>
+                        {isLoadingPiUnplannedQ4 ? (
+                          <div className="h-[260px] flex items-center justify-center">
+                            <RefreshCw className="animate-spin text-violet-600" size={22} />
+                          </div>
+                        ) : unplannedByStatus.length === 0 ? (
+                          <div className="h-[260px] flex items-center justify-center text-xs font-bold text-slate-400 uppercase tracking-widest">
+                            No unplanned tickets found
+                          </div>
+                        ) : (
+                          <div className="w-full h-[260px]">
+                            <ResponsiveContainer width="100%" height="100%">
+                              <BarChart data={unplannedByStatus} margin={{ top: 10, right: 10, left: -10, bottom: 0 }}>
+                                <CartesianGrid strokeDasharray="3 3" vertical={false} className="stroke-slate-100 dark:stroke-slate-800" />
+                                <XAxis dataKey="name" tick={{ fontSize: 11, fontWeight: 700 }} axisLine={false} tickLine={false} />
+                                <YAxis allowDecimals={false} tick={{ fontSize: 11 }} axisLine={false} tickLine={false} />
+                                <Tooltip
+                                  contentStyle={{ borderRadius: 12, border: "1px solid #E2E8F0", fontSize: 12, fontWeight: 600 }}
+                                  formatter={(value: any, name: any) => [`${value} (${pct(value, unplannedTotals[name as string])}%)`, name]}
+                                />
+                                <Legend wrapperStyle={{ fontSize: 11, fontWeight: 700 }} />
+                                <Bar dataKey="TEF" fill="#0EA5E9" radius={[6, 6, 0, 0]} maxBarSize={22} className="cursor-pointer" onClick={(data: any) => setStickyMetric({ month: "Q4", issues: data?.payload?.tefIssues || [], type: `TEF Q4 Unplanned (${data?.payload?.name})`, jql: data?.payload?.tefJql })} />
+                                <Bar dataKey="HOPE" fill="#8B5CF6" radius={[6, 6, 0, 0]} maxBarSize={22} className="cursor-pointer" onClick={(data: any) => setStickyMetric({ month: "Q4", issues: data?.payload?.hopeIssues || [], type: `HOPE Q4 Unplanned (${data?.payload?.name})`, jql: data?.payload?.hopeJql })} />
+                                <Bar dataKey="CIP" fill="#F59E0B" radius={[6, 6, 0, 0]} maxBarSize={22} className="cursor-pointer" onClick={(data: any) => setStickyMetric({ month: "Q4", issues: data?.payload?.cipIssues || [], type: `CIP Q4 Unplanned (${data?.payload?.name})`, jql: data?.payload?.cipJql })} />
+                              </BarChart>
+                            </ResponsiveContainer>
+                          </div>
+                        )}
+                      </div>
+                    </div>
+
+                    {/* TEF COMPONENT TRACKING */}
+                    <div className="space-y-4">
+                      <div className="border-b border-slate-150 pb-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                        <div>
+                          <h4 className="text-base sm:text-lg md:text-xl font-black text-slate-800 dark:text-slate-100 uppercase tracking-wider flex items-center gap-2.5">
+                            <Layers size={18} className="text-violet-600" />
+                            TEF Components
+                          </h4>
+                        </div>
+                      </div>
+                      <div className="bg-white dark:bg-slate-900 p-6 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-sm">
+                        <div className="grid grid-cols-3 gap-3 mb-6">
+                          {tefComponentBuckets.map((bucket) => (
+                            <button
+                              key={bucket.name}
+                              type="button"
+                              onClick={() => setStickyMetric({ month: "Q4 TEF Components", issues: bucket.issues, type: `Q4 TEF ${bucket.name}`, jql: bucket.jqlBase })}
+                              className={cn("rounded-2xl border px-4 py-3 text-left transition-all", bucket.tone)}
+                            >
+                              <div className="text-2xl font-black text-slate-900 dark:text-white tabular-nums">{bucket.issues.length}</div>
+                              <div className="text-[10px] font-black uppercase tracking-widest" style={{ color: bucket.color }}>{bucket.name}</div>
+                              <div className="text-[10px] font-bold text-slate-400 mt-0.5">{pct(bucket.issues.length, tefQ4Issues.length)}% of TEF Q4</div>
+                            </button>
+                          ))}
+                        </div>
+                        <div className="w-full h-[240px]">
+                          <ResponsiveContainer width="100%" height="100%">
+                            <BarChart data={tefComponentBreakdown} margin={{ top: 10, right: 10, left: -10, bottom: 0 }}>
+                              <CartesianGrid strokeDasharray="3 3" vertical={false} className="stroke-slate-100 dark:stroke-slate-800" />
+                              <XAxis
+                                dataKey="name"
+                                tick={(props: any) => {
+                                  const { x, y, payload } = props;
+                                  const color = tefComponentBreakdown.find((b) => b.name === payload.value)?.color || "#64748B";
+                                  return (
+                                    <text x={x} y={y + 12} textAnchor="middle" fontSize={12} fontWeight={700} fill={color}>
+                                      {payload.value}
+                                    </text>
+                                  );
+                                }}
+                                axisLine={false}
+                                tickLine={false}
+                              />
+                              <YAxis allowDecimals={false} tick={{ fontSize: 11 }} axisLine={false} tickLine={false} />
+                              <Tooltip
+                                contentStyle={{ borderRadius: 12, border: "1px solid #E2E8F0", fontSize: 12, fontWeight: 600 }}
+                                formatter={(value: any, name: any) => [`${value} (${pct(value, tefComponentTotals[name as string])}%)`, name]}
+                              />
+                              <Legend wrapperStyle={{ fontSize: 11, fontWeight: 700 }} />
+                              <Bar dataKey="Resolved" fill="#10B981" radius={[6, 6, 0, 0]} maxBarSize={28} className="cursor-pointer" onClick={(data: any) => setStickyMetric({ month: "Q4 TEF Components", issues: data?.payload?.resolvedIssues || [], type: `Q4 TEF ${data?.payload?.name} Resolved`, jql: data?.payload?.resolvedJql })} />
+                              <Bar dataKey="Rejected" fill="#F43F5E" radius={[6, 6, 0, 0]} maxBarSize={28} className="cursor-pointer" onClick={(data: any) => setStickyMetric({ month: "Q4 TEF Components", issues: data?.payload?.rejectedIssues || [], type: `Q4 TEF ${data?.payload?.name} Rejected`, jql: data?.payload?.rejectedJql })} />
+                              <Bar dataKey="Regression" fill="#F59E0B" radius={[6, 6, 0, 0]} maxBarSize={28} className="cursor-pointer" onClick={(data: any) => setStickyMetric({ month: "Q4 TEF Components", issues: data?.payload?.regressionIssues || [], type: `Q4 TEF ${data?.payload?.name} Regression`, jql: data?.payload?.regressionJql })} />
+                            </BarChart>
+                          </ResponsiveContainer>
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* PLANNED TICKETS */}
+                    {shouldShowQ4PlannedTickets && (
+                      <div className="space-y-4">
+                        <div className="border-b border-slate-150 pb-3">
+                          <h4 className="text-base sm:text-lg md:text-xl font-black text-slate-800 dark:text-slate-100 uppercase tracking-wider flex items-center gap-2.5">
+                            <ClipboardList size={18} className="text-violet-600" />
+                            Planned Tickets
+                          </h4>
+                          <p className="text-xs md:text-sm text-slate-500 dark:text-slate-405 font-medium font-sans mt-1.5">
+                            Baseline scope linked from {linkedIssuesMetricsQ4?.parentKey || "SYST-9437"}.
+                          </p>
+                        </div>
+                        <div className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-sm p-6">
+                          <div className="flex flex-col sm:flex-row sm:items-center gap-3 mb-6">
+                            <div className="flex items-center gap-1 bg-slate-100 dark:bg-slate-800 rounded-xl p-1">
+                              {(["All", "TEF", "HOPE", "CIP"] as const).map((proj) => (
+                                <button
+                                  key={proj}
+                                  type="button"
+                                  onClick={() => setQ4PlannedProjectFilter(proj)}
+                                  className={cn(
+                                    "px-3 py-1.5 rounded-lg text-[11px] font-black uppercase tracking-wider transition-all",
+                                    q4PlannedProjectFilter === proj
+                                      ? "bg-white dark:bg-slate-700 text-violet-600 shadow-sm"
+                                      : "text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200",
+                                  )}
+                                >
+                                  {proj}
+                                </button>
+                              ))}
+                            </div>
+                            <select
+                              value={q4PlannedResolutionFilter}
+                              onChange={(e) => setQ4PlannedResolutionFilter(e.target.value)}
+                              className="px-3 py-2 rounded-xl text-[11px] font-black uppercase tracking-wider border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 outline-none focus:border-violet-400"
+                            >
+                              <option value="All">All Resolutions</option>
+                              {plannedResolutionOptions.map((r) => (
+                                <option key={r} value={r}>{r}</option>
+                              ))}
+                            </select>
+                          </div>
+
+                          <div className="grid grid-cols-1 sm:grid-cols-[minmax(0,200px)_1fr] gap-8 items-start">
+                            <div className="space-y-5">
+                              <button
+                                type="button"
+                                onClick={() => setStickyMetric({ month: "Q4 Planned", issues: filteredPlannedIssues, type: "Q4 Planned Tickets", jql: plannedFilteredJql })}
+                                className="text-left group block w-full"
+                              >
+                                <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-2">
+                                  {q4PlannedProjectFilter === "All" ? "All projects" : q4PlannedProjectFilter}
+                                  {q4PlannedResolutionFilter !== "All" ? ` · ${q4PlannedResolutionFilter}` : ""}
+                                </p>
+                                <div className="text-4xl font-black text-slate-900 dark:text-white tabular-nums group-hover:text-violet-600 transition-colors">
+                                  {isLoadingPlannedTicketsQ4 ? (
+                                    <RefreshCw className="animate-spin text-violet-600" size={30} />
+                                  ) : (
+                                    filteredPlannedIssues.length
+                                  )}
+                                </div>
+                                <p className="text-xs font-bold text-slate-500 dark:text-slate-400 mt-1">
+                                  {pct(filteredPlannedIssues.length, totalLinkedQ4)}% of all linked tickets
+                                </p>
+                              </button>
+
+                              <button
+                                type="button"
+                                onClick={() => setStickyMetric({ month: "Q4 Planned", issues: plannedAchievedIssues, type: "Q4 Planned Achievement", jql: plannedAchievementJql })}
+                                className="text-left group block w-full"
+                              >
+                                <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-2">Achievement</p>
+                                <div className="text-2xl font-black text-emerald-600 tabular-nums group-hover:text-emerald-700 transition-colors">
+                                  {plannedAchievementPct}%
+                                </div>
+                                <div className="mt-2 h-1.5 w-full rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
+                                  <div className="h-full bg-emerald-500 rounded-full transition-all" style={{ width: `${plannedAchievementPct}%` }} />
+                                </div>
+                                <p className="text-[11px] font-bold text-slate-500 dark:text-slate-400 mt-1.5">
+                                  {plannedAchievedIssues.length} of {filteredPlannedIssues.length} reached any resolution
+                                </p>
+                              </button>
+                            </div>
+                            <div>
+                              {plannedTicketsErrorQ4 ? (
+                                <p className="text-xs font-bold text-rose-600">{plannedTicketsErrorQ4}</p>
+                              ) : filteredPlannedResolutionBars.length === 0 ? (
+                                <p className="text-xs font-bold text-slate-400 uppercase tracking-widest">
+                                  No tickets match this filter
+                                </p>
+                              ) : (
+                                <div className="w-full h-[180px]">
+                                  <ResponsiveContainer width="100%" height="100%">
+                                    <BarChart data={filteredPlannedResolutionBars} layout="vertical" margin={{ top: 0, right: 16, left: 0, bottom: 0 }}>
+                                      <XAxis type="number" hide allowDecimals={false} />
+                                      <YAxis type="category" dataKey="name" width={90} tick={{ fontSize: 11, fontWeight: 700 }} axisLine={false} tickLine={false} />
+                                      <Tooltip
+                                        contentStyle={{ borderRadius: 12, border: "1px solid #E2E8F0", fontSize: 12, fontWeight: 600 }}
+                                        formatter={(value: any) => [`${value} (${pct(value, filteredPlannedIssues.length)}%)`, "Tickets"]}
+                                      />
+                                      <Bar
+                                        dataKey="value"
+                                        fill="#7C3AED"
+                                        radius={[0, 8, 8, 0]}
+                                        maxBarSize={18}
+                                        className="cursor-pointer"
+                                        onClick={(data: any) => setStickyMetric({ month: "Q4 Planned", issues: data?.payload?.issues || [], type: `Q4 Planned (${data?.payload?.name})`, jql: data?.payload?.jql })}
+                                      />
+                                    </BarChart>
+                                  </ResponsiveContainer>
+                                </div>
+                              )}
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+                    )}
+
+                    {/* QUARTER TREND */}
+                    <div className="space-y-4">
+                      <div className="border-b border-slate-150 pb-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                        <div>
+                          <h4 className="text-base sm:text-lg md:text-xl font-black text-slate-800 dark:text-slate-100 uppercase tracking-wider flex items-center gap-2.5">
+                            <LineChartIcon size={18} className="text-violet-600" />
+                            Quarter Trend
+                          </h4>
+                          <p className="text-xs md:text-sm text-slate-500 dark:text-slate-405 font-medium font-sans mt-1.5">
+                            Planned versus unplanned ticket volume, month over month.
+                          </p>
+                        </div>
+                        <a
+                          href={getJiraSearchLink(config?.url || "https://jira.technica-engineering.net", totalCreatedJql)}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="flex items-center gap-1.5 text-[11px] font-black uppercase tracking-wider text-violet-600 hover:text-violet-700 transition-colors shrink-0"
+                        >
+                          <ExternalLink size={13} />
+                          All Q4 tickets in Jira
+                        </a>
+                      </div>
+                      <div className="bg-white dark:bg-slate-900 p-6 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-sm">
+                        {creationTrendData.length === 0 ? (
+                          <div className="h-[240px] flex items-center justify-center text-xs font-bold text-slate-400 uppercase tracking-widest">
+                            No trend data yet for this quarter
+                          </div>
+                        ) : (
+                          <div className="w-full h-[240px]">
+                            <ResponsiveContainer width="100%" height="100%">
+                              <AreaChart data={creationTrendData} margin={{ top: 10, right: 10, left: -10, bottom: 0 }}>
+                                <defs>
+                                  <linearGradient id="q4PlannedGradient" x1="0" y1="0" x2="0" y2="1">
+                                    <stop offset="5%" stopColor="#7C3AED" stopOpacity={0.35} />
+                                    <stop offset="95%" stopColor="#7C3AED" stopOpacity={0} />
+                                  </linearGradient>
+                                  <linearGradient id="q4UnplannedGradient" x1="0" y1="0" x2="0" y2="1">
+                                    <stop offset="5%" stopColor="#F59E0B" stopOpacity={0.35} />
+                                    <stop offset="95%" stopColor="#F59E0B" stopOpacity={0} />
+                                  </linearGradient>
+                                </defs>
+                                <CartesianGrid strokeDasharray="3 3" vertical={false} className="stroke-slate-100 dark:stroke-slate-800" />
+                                <XAxis dataKey="month" tick={{ fontSize: 11, fontWeight: 700 }} axisLine={false} tickLine={false} />
+                                <YAxis allowDecimals={false} tick={{ fontSize: 11 }} axisLine={false} tickLine={false} />
+                                <Tooltip
+                                  contentStyle={{ borderRadius: 12, border: "1px solid #E2E8F0", fontSize: 12, fontWeight: 600 }}
+                                  formatter={(value: any, name: any, entry: any) => {
+                                    const monthTotal = (entry?.payload?.planned || 0) + (entry?.payload?.unplanned || 0);
+                                    return [`${value} (${pct(value, monthTotal)}%)`, name];
+                                  }}
+                                />
+                                <Legend wrapperStyle={{ fontSize: 11, fontWeight: 700 }} />
+                                <Area type="monotone" dataKey="planned" name="Planned" stroke="#7C3AED" strokeWidth={2.5} fill="url(#q4PlannedGradient)" />
+                                <Area type="monotone" dataKey="unplanned" name="Unplanned" stroke="#F59E0B" strokeWidth={2.5} fill="url(#q4UnplannedGradient)" />
+                              </AreaChart>
+                            </ResponsiveContainer>
+                          </div>
+                        )}
+                      </div>
+                    </div>
                   </div>
-                )}
+                );
+              })()}
               </div>
             )}
 
@@ -12868,7 +14237,35 @@ export default function App() {
                     </div>
                     <div>
                       <label className="text-sm font-medium mb-1 block">
-                        API Access Token
+                        Authentication
+                      </label>
+                      <div className="flex gap-2 mb-3">
+                        {(
+                          [
+                            ["bearer", "Access Token"],
+                            ["basic", "Password"],
+                          ] as const
+                        ).map(([mode, label]) => (
+                          <button
+                            key={mode}
+                            type="button"
+                            onClick={() => setConfig({ ...config, authMode: mode })}
+                            className={cn(
+                              "flex-1 py-2 rounded-lg text-xs font-bold border transition-colors",
+                              (config.authMode ?? (config.email ? "basic" : "bearer")) === mode
+                                ? "bg-blue-600 text-white border-blue-600"
+                                : "border-zinc-300 dark:border-zinc-700 text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200",
+                            )}
+                          >
+                            {label}
+                          </button>
+                        ))}
+                      </div>
+                      <label className="text-sm font-medium mb-1 block">
+                        {(config.authMode ?? (config.email ? "basic" : "bearer")) ===
+                        "bearer"
+                          ? "Personal Access Token"
+                          : "Password"}
                       </label>
                       <input
                         type="password"
@@ -12900,12 +14297,10 @@ export default function App() {
                 </Card>
               </div>
             )}
-            {view === "ai_assistant" && (
-              <iframe
-                src="http://localhost:3002"
-                className="w-full h-full flex-1 border-0"
-                title="AI Assistant"
-              />
+            {view === "ai_assistant" && canUseAi && (
+              <div className="flex-1 flex flex-col bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl overflow-hidden shadow-sm">
+                <AiAssistant />
+              </div>
             )}
           </section>
         </div>
@@ -12966,6 +14361,9 @@ function SetupView({ onFinish }: { onFinish: (c: JiraConfig) => void }) {
   const [url] = useState("https://jira.technica-engineering.net");
   const [email, setEmail] = useState("");
   const [token, setToken] = useState("");
+  // Personal Access Token is the default: it authenticates as Bearer, which bypasses
+  // Jira's Seraph form-login layer and so cannot be CAPTCHA-locked by failed logins.
+  const [authMode, setAuthMode] = useState<"basic" | "bearer">("bearer");
   const [status, setStatus] = useState<
     "idle" | "testing" | "success" | "error"
   >("idle");
@@ -12975,10 +14373,11 @@ function SetupView({ onFinish }: { onFinish: (c: JiraConfig) => void }) {
     setStatus("testing");
     setErrorMessage(null);
     try {
-      await testConnection({ url, email, token });
+      await testConnection({ url, email, token, authMode });
       setStatus("success");
 
-      // Admin user check
+      // Admin user check. Keyed off the username only — independent of authMode, so
+      // admin access no longer forces a particular way of authenticating.
       const adminUsers = ["yriahi"];
       const role: "admin" | "user" = adminUsers.includes(
         email.split("@")[0].toLowerCase(),
@@ -12986,7 +14385,7 @@ function SetupView({ onFinish }: { onFinish: (c: JiraConfig) => void }) {
         ? "admin"
         : "user";
 
-      setTimeout(() => onFinish({ url, email, token, role }), 1000);
+      setTimeout(() => onFinish({ url, email, token, authMode, role }), 1000);
     } catch (e: any) {
       console.error(e);
       setStatus("error");
@@ -13032,16 +14431,49 @@ function SetupView({ onFinish }: { onFinish: (c: JiraConfig) => void }) {
             />
           </div>
           <div className="space-y-2">
-            <label className="text-xs font-bold text-zinc-500 uppercase tracking-widest px-1">
-              Password
-            </label>
+            <div className="flex justify-between items-center px-1">
+              <label className="text-xs font-bold text-zinc-500 uppercase tracking-widest">
+                {authMode === "bearer" ? "Personal Access Token" : "Password"}
+              </label>
+            </div>
+            <div className="flex gap-2 p-1 bg-zinc-800/60 border border-zinc-700 rounded-2xl">
+              {(
+                [
+                  ["bearer", "Access Token"],
+                  ["basic", "Password"],
+                ] as const
+              ).map(([mode, label]) => (
+                <button
+                  key={mode}
+                  type="button"
+                  onClick={() => setAuthMode(mode)}
+                  className={cn(
+                    "flex-1 h-9 rounded-xl text-xs font-bold transition-all",
+                    authMode === mode
+                      ? "bg-blue-600 text-white shadow-lg shadow-blue-600/20"
+                      : "text-zinc-400 hover:text-zinc-200",
+                  )}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
             <input
               type="password"
               className="w-full h-14 bg-zinc-800 border border-zinc-700 rounded-2xl px-5 text-white outline-none focus:border-blue-600 focus:ring-4 focus:ring-blue-600/10 transition-all placeholder:text-zinc-600"
-              placeholder="Enter password..."
+              placeholder={
+                authMode === "bearer"
+                  ? "Paste your Jira access token..."
+                  : "Enter password..."
+              }
               value={token}
               onChange={(e) => setToken(e.target.value)}
             />
+            <p className="text-[11px] text-zinc-600 px-1 leading-relaxed">
+              {authMode === "bearer"
+                ? "Recommended. Create one in Jira under Profile → Personal Access Tokens."
+                : "Password login can be locked by Jira's CAPTCHA after repeated failed attempts."}
+            </p>
           </div>
 
           {errorMessage && (

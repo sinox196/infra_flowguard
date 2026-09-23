@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from "react";
 import { Save, ClipboardList, CheckCircle, Clock, Calendar, Globe, Trash2, Edit2, Play, AlertCircle, ChevronDown, ChevronUp, ExternalLink, X } from "lucide-react";
 import { JiraIssue } from "../types/jira";
+import { getJiraConfigUrl, getJiraConfigUsername } from "../lib/utils";
 
 export interface HistoryEntry {
   id: string;
@@ -33,36 +34,6 @@ interface TicketAnalysisProps {
   onClose?: () => void;
   isRejectionAnalysis?: boolean;
 }
-
-// Utility to retrieve saved JIRA Configuration Base URL
-const getJiraConfigUrl = (): string => {
-  try {
-    const saved = localStorage.getItem("jira_config");
-    if (saved) {
-      const parsed = JSON.parse(saved);
-      return parsed.url || "";
-    }
-  } catch (e) {
-    // Ignore
-  }
-  return "";
-};
-
-// Utility to retrieve saved JIRA Email as Username
-const getJiraConfigUsername = (): string => {
-  try {
-    const saved = localStorage.getItem("jira_config");
-    if (saved) {
-      const parsed = JSON.parse(saved);
-      if (parsed.email) {
-        return parsed.email.split("@")[0].toLowerCase();
-      }
-    }
-  } catch (e) {
-    // Ignore
-  }
-  return "yriahi";
-};
 
 // Return parsed React element chunks replacing Key-numbers with anchor elements
 export const renderTextWithTicketLinks = (text: string, baseUrl: string) => {

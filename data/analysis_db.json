@@ -596,6 +596,28 @@
     ],
     "isBlocked": false
   },
+  "588233": {
+    "notes": [],
+    "isBlocked": false,
+    "history": [
+      {
+        "id": "uaulg8ozv",
+        "rootCause": "Performance issue related MTF-Core was updated using new logic of fallback keyword",
+        "actionPlan": "[TEF-12538] Investigate Eth Observers delay - TE Jira\n\n[TEF-12539] Investigate Legacy/IO Observers delay - TE Jira",
+        "actionStatus": "ongoing",
+        "date": "Jul 22, 2026, 2:49 PM",
+        "timezone": "GMT+1",
+        "username": "zguermazi"
+      }
+    ],
+    "rootCause": "",
+    "actionPlan": "",
+    "actionStatus": "ongoing",
+    "rootCauseLastSaved": "Jul 22, 2026, 2:49 PM",
+    "actionPlanLastSaved": "Jul 22, 2026, 2:49 PM",
+    "rootCauseLastSavedBy": "zguermazi",
+    "timezone": "GMT+1"
+  },
   "589064": {
     "notes": [
       {
@@ -694,6 +716,28 @@
     ],
     "isBlocked": false
   },
+  "591568": {
+    "notes": [],
+    "isBlocked": false,
+    "history": [
+      {
+        "id": "1drsb34n9",
+        "rootCause": "WrongIP, was configured on the adapter on Vela",
+        "actionPlan": "Access limitation for TB users or Password should be automatically updated",
+        "actionStatus": "not_yet",
+        "date": "Jul 22, 2026, 2:17 PM",
+        "timezone": "GMT+1",
+        "username": "zguermazi"
+      }
+    ],
+    "rootCause": "",
+    "actionPlan": "",
+    "actionStatus": "not_yet",
+    "rootCauseLastSaved": "Jul 22, 2026, 2:17 PM",
+    "actionPlanLastSaved": "Jul 22, 2026, 2:17 PM",
+    "rootCauseLastSavedBy": "zguermazi",
+    "timezone": "GMT+1"
+  },
   "592854": {
     "notes": [
       {
@@ -713,6 +757,37 @@
       }
     ],
     "isBlocked": false
+  },
+  "598339": {
+    "notes": [],
+    "isBlocked": false,
+    "history": [
+      {
+        "id": "ns8r7ki8d",
+        "rootCause": "Wrong Ip was not removed Hope-4302: Ansible script that deploy the power management config on test farm",
+        "actionPlan": "Fix ansible script Hope-5528",
+        "actionStatus": "implemented",
+        "date": "Jul 29, 2026, 4:30 PM",
+        "timezone": "GMT+1",
+        "username": "yriahi"
+      },
+      {
+        "id": "6avck55c4",
+        "rootCause": "No Traffic observed over can-ipb-3 on MTS-Musca",
+        "actionPlan": "Hope-5632: Invetigate the traffic problems raised after the FW upgrade",
+        "actionStatus": "ongoing",
+        "date": "Jul 29, 2026, 4:21 PM",
+        "timezone": "GMT+1",
+        "username": "yriahi"
+      }
+    ],
+    "rootCause": "",
+    "actionPlan": "",
+    "actionStatus": "implemented",
+    "rootCauseLastSaved": "Jul 29, 2026, 4:30 PM",
+    "actionPlanLastSaved": "Jul 29, 2026, 4:30 PM",
+    "rootCauseLastSavedBy": "yriahi",
+    "timezone": "GMT+1"
   },
   "599245": {
     "notes": [],
@@ -751,6 +826,169 @@
     "actionStatus": "implemented",
     "rootCauseLastSaved": "Jun 18, 2026, 12:40 AM",
     "actionPlanLastSaved": "Jun 18, 2026, 12:40 AM",
+    "rootCauseLastSavedBy": "zguermazi",
+    "timezone": "GMT+1"
+  },
+  "604866": {
+    "notes": [],
+    "isBlocked": false,
+    "history": [
+      {
+        "id": "2uvyx2tg1",
+        "rootCause": "Default params on TKW was taking into consideration after core update",
+        "actionPlan": "Avoid in the future the default variables, rework in the new implementation of core to avoid tcs refactoring",
+        "actionStatus": "implemented",
+        "date": "Jul 22, 2026, 2:03 PM",
+        "timezone": "GMT+1",
+        "username": "zguermazi"
+      }
+    ],
+    "rootCause": "",
+    "actionPlan": "",
+    "actionStatus": "implemented",
+    "rootCauseLastSaved": "Jul 22, 2026, 2:03 PM",
+    "actionPlanLastSaved": "Jul 22, 2026, 2:03 PM",
+    "rootCauseLastSavedBy": "zguermazi",
+    "timezone": "GMT+1"
+  },
+  "605770": {
+    "notes": [],
+    "isBlocked": false,
+    "history": [
+      {
+        "id": "vyrpc3s66",
+        "rootCause": "Corner cases: Cluster timeout issue",
+        "actionPlan": "New logs are now redirected to console output in case of force kill of testcase timeout that will be caught to detect end of clusters.",
+        "actionStatus": "implemented",
+        "date": "Jul 22, 2026, 2:52 PM",
+        "timezone": "GMT+1",
+        "username": "zguermazi"
+      }
+    ],
+    "rootCause": "",
+    "actionPlan": "",
+    "actionStatus": "implemented",
+    "rootCauseLastSaved": "Jul 22, 2026, 2:52 PM",
+    "actionPlanLastSaved": "Jul 22, 2026, 2:52 PM",
+    "rootCauseLastSavedBy": "zguermazi",
+    "timezone": "GMT+1"
+  },
+  "605794": {
+    "notes": [],
+    "isBlocked": false,
+    "history": [
+      {
+        "id": "t3qjwg2z5",
+        "rootCause": "This ticket should be excluded since it's solved before starting the first iteration of Q3: for invalid cases, wrong handling in the return value",
+        "actionPlan": "Corner case, review using IA for double check + integration test",
+        "actionStatus": "implemented",
+        "date": "Jul 22, 2026, 2:01 PM",
+        "timezone": "GMT+1",
+        "username": "zguermazi"
+      },
+      {
+        "id": "p5a1y178p",
+        "rootCause": "test",
+        "actionPlan": "test",
+        "actionStatus": "implemented",
+        "date": "Jul 6, 2026, 9:07 AM",
+        "timezone": "GMT+1",
+        "username": "yriahi"
+      }
+    ],
+    "rootCause": "",
+    "actionPlan": "",
+    "actionStatus": "implemented",
+    "rootCauseLastSaved": "Jul 22, 2026, 2:01 PM",
+    "actionPlanLastSaved": "Jul 22, 2026, 2:01 PM",
+    "rootCauseLastSavedBy": "zguermazi",
+    "timezone": "GMT+1"
+  },
+  "610292": {
+    "notes": [],
+    "isBlocked": false,
+    "history": [
+      {
+        "id": "yfdxi6hl5",
+        "rootCause": "2 capture modules accidentally have the same configuration",
+        "actionPlan": "Access limitation for TB users or Password should be automatically updated",
+        "actionStatus": "not_yet",
+        "date": "Jul 22, 2026, 2:24 PM",
+        "timezone": "GMT+1",
+        "username": "zguermazi"
+      }
+    ],
+    "rootCause": "",
+    "actionPlan": "",
+    "actionStatus": "not_yet",
+    "rootCauseLastSaved": "Jul 22, 2026, 2:24 PM",
+    "actionPlanLastSaved": "Jul 22, 2026, 2:24 PM",
+    "rootCauseLastSavedBy": "zguermazi",
+    "timezone": "GMT+1"
+  },
+  "611438": {
+    "notes": [],
+    "isBlocked": false,
+    "history": [
+      {
+        "id": "gtfdpec4x",
+        "rootCause": "CAN TP issue related refactoring of class architecture on core side",
+        "actionPlan": "Beta version should be deployed to be tested on different projects before merging on develop",
+        "actionStatus": "implemented",
+        "date": "Jul 22, 2026, 2:14 PM",
+        "timezone": "GMT+1",
+        "username": "zguermazi"
+      }
+    ],
+    "rootCause": "",
+    "actionPlan": "",
+    "actionStatus": "implemented",
+    "rootCauseLastSaved": "Jul 22, 2026, 2:14 PM",
+    "actionPlanLastSaved": "Jul 22, 2026, 2:14 PM",
+    "rootCauseLastSavedBy": "zguermazi",
+    "timezone": "GMT+1"
+  },
+  "617730": {
+    "notes": [],
+    "isBlocked": false,
+    "history": [
+      {
+        "id": "53vtt9vkm",
+        "rootCause": "No Traffic observed over can_ipb_3 on MTS-Musca",
+        "actionPlan": "Hope-5632: Invetigate the traffic prolems raised after the FW upgrade SUPPORT-4684",
+        "actionStatus": "ongoing",
+        "date": "Jul 29, 2026, 4:25 PM",
+        "timezone": "GMT+1",
+        "username": "yriahi"
+      }
+    ],
+    "rootCause": "",
+    "actionPlan": "",
+    "actionStatus": "ongoing",
+    "rootCauseLastSaved": "Jul 29, 2026, 4:25 PM",
+    "actionPlanLastSaved": "Jul 29, 2026, 4:25 PM",
+    "rootCauseLastSavedBy": "yriahi",
+    "timezone": "GMT+1"
+  },
+  "618365": {
+    "notes": [],
+    "isBlocked": false,
+    "history": [
+      {
+        "id": "733cq4wot",
+        "rootCause": "Flash CM can v021.007.250: for many TBs HOPE-5570: that was already validated on SWBK tbs",
+        "actionPlan": "we need to validate usually only 1 TB as usual even it was validated before on SWBK (script need to be checked)",
+        "actionStatus": "ongoing",
+        "date": "Jul 22, 2026, 2:47 PM",
+        "timezone": "GMT+1",
+        "username": "zguermazi"
+      }
+    ],
+    "rootCause": "",
+    "actionPlan": "",
+    "actionStatus": "ongoing",
+    "rootCauseLastSaved": "Jul 22, 2026, 2:47 PM",
+    "actionPlanLastSaved": "Jul 22, 2026, 2:47 PM",
     "rootCauseLastSavedBy": "zguermazi",
     "timezone": "GMT+1"
   }

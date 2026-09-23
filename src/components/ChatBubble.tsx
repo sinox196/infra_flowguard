@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef } from "react";
 import { MessageCircle, X } from "lucide-react";
+import AiAssistant from "./AiAssistant";
 
 const SZ = 56;
 
@@ -52,18 +53,15 @@ export default function ChatBubble() {
             boxShadow: "0 8px 32px rgba(0,0,0,.18)",
           }}
         >
-          <div className="flex items-center justify-between bg-gradient-to-r from-blue-600 to-blue-700 text-white px-4 py-2.5 text-sm font-bold">
+          <div className="flex items-center justify-between bg-gradient-to-r from-blue-600 to-blue-700 text-white px-4 py-2.5 text-sm font-bold shrink-0">
             <span>AI Assistant</span>
             <button onClick={() => setOpen(false)} className="cursor-pointer hover:opacity-70">
               <X size={18} />
             </button>
           </div>
-          <iframe
-            src="http://localhost:3002"
-            className="w-full border-0"
-            style={{ height: "calc(100% - 44px)" }}
-            title="AI Assistant"
-          />
+          <div className="flex-1 flex flex-col overflow-hidden">
+            <AiAssistant compact />
+          </div>
         </div>
       )}
       <div

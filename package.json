@@ -8,7 +8,16 @@
     "build": "vite build && esbuild server.ts --bundle --platform=node --format=cjs --packages=external --sourcemap --outfile=dist/server.cjs",
     "start": "node dist/server.cjs",
     "clean": "rm -rf dist",
-    "lint": "tsc --noEmit"
+    "lint": "tsc --noEmit",
+    "package": "npm run build && pkg dist/server.cjs --targets node24-win-x64 --output infra-flowguard.exe",
+    "dev:backend": "tsx backend-server.ts",
+    "dev:frontend": "vite",
+    "build:frontend": "vite build",
+    "build:backend-service": "esbuild backend-server.ts --bundle --platform=node --format=cjs --packages=external --sourcemap --outfile=dist/backend-server.cjs",
+    "build:frontend-service": "esbuild frontend-server.ts --bundle --platform=node --format=cjs --packages=external --sourcemap --outfile=dist/frontend-server.cjs",
+    "build:split": "npm run build:frontend && npm run build:backend-service && npm run build:frontend-service",
+    "start:backend-service": "node dist/backend-server.cjs",
+    "start:frontend-service": "node dist/frontend-server.cjs"
   },
   "dependencies": {
     "@google/genai": "^1.29.0",
@@ -18,6 +27,7 @@
     "@vitejs/plugin-react": "^5.0.4",
     "axios": "^1.16.1",
     "clsx": "^2.1.1",
+    "cors": "^2.8.6",
     "dotenv": "^17.2.3",
     "express": "^4.21.2",
     "jspdf": "^4.2.1",
@@ -36,10 +46,11 @@
   "devDependencies": {
     "@types/express": "^4.17.21",
     "@types/node": "^22.14.0",
+    "@yao-pkg/pkg": "^6.21.0",
     "autoprefixer": "^10.4.21",
     "esbuild": "^0.25.0",
     "tailwindcss": "^4.1.14",
-    "tsx": "^4.21.0",
+    "tsx": "^4.22.5",
     "typescript": "~5.8.2",
     "vite": "^6.2.3"
   }

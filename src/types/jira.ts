@@ -5,8 +5,18 @@ export interface Sprint {
 
 export interface JiraConfig {
   url: string;
+  /**
+   * Username / email. Identity only — drives the admin gate. Sent on every request
+   * but never determines how the request authenticates; see `authMode`.
+   */
   email: string;
   token: string;
+  /**
+   * How `token` is presented to Jira. 'bearer' for a Personal Access Token,
+   * 'basic' for a password. Optional for backwards compatibility with configs
+   * saved before this field existed.
+   */
+  authMode?: 'basic' | 'bearer';
   role?: 'admin' | 'user';
 }
 

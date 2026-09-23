@@ -1,9 +1,10 @@
 import axios from "axios";
 import { JiraConfig, JiraIssue } from "../types/jira";
+import { API_BASE_URL } from "./utils";
 
 export async function fetchJira(config: JiraConfig, path: string, params: any = {}, method = "GET", data: any = null) {
   try {
-    const response = await axios.post("/api/jira/proxy", {
+    const response = await axios.post(`${API_BASE_URL}/api/jira/proxy`, {
       ...config,
       path,
       params,
