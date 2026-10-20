@@ -1,20 +1,31 @@
-<div align="center">
-<img width="1200" height="475" alt="GHBanner" src="https://ai.google.dev/static/site-assets/images/share-ais-513315318.png" />
-</div>
+# INFRA FlowGuard
 
-# Run and deploy your AI Studio app
+A Jira/PI-planning metrics dashboard for TEF/HOPE/CIP automotive projects —
+sprint planning, backlog, rejection analysis, PI planning KPIs, and an AI
+assistant over Jira data.
 
-This contains everything you need to run your app locally.
+## Run locally
 
-View your app in AI Studio: https://ai.studio/apps/f31da951-20e6-45e1-808a-b53e30d42c17
-
-## Run Locally
-
-**Prerequisites:**  Node.js
-
+**Prerequisites:** Node.js
 
 1. Install dependencies:
    `npm install`
-2. Set the `GEMINI_API_KEY` in [.env.local](.env.local) to your Gemini API key
+2. Copy `.env.example` to `.env` and fill in `OPENAI_API_KEY`, `JIRA_URL`,
+   `JIRA_PERSONAL_TOKEN` (see `.env.example` for details).
 3. Run the app:
    `npm run dev`
+
+The app is then available at `http://localhost:3001`.
+
+## Commands
+
+| Command | What it does |
+| --- | --- |
+| `npm run dev` | API + Vite dev server on port 3001 |
+| `npm run build` | Builds the client and bundles the server |
+| `npm start` | Runs the built app |
+| `npm run lint` | Type-checks with `tsc --noEmit` |
+| `npm run package` | Builds a standalone Windows `.exe` |
+| `npm run build:split` | Builds the split frontend/backend deployment artifacts |
+
+See `package.json` for the full list of scripts.
