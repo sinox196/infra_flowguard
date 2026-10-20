@@ -12813,7 +12813,7 @@ export default function App() {
                 const uncategorizedConfirmedRegression = piPlanningCustomIssuesQ4.filter(
                   (i) => !hasRegressionCategoryLabel(i),
                 );
-                const confirmedUncategorizedJql = `${regressionJql} AND labels NOT IN (${Array.from(REGRESSION_CATEGORY_LABELS).join(", ")})`;
+                const confirmedUncategorizedJql = `${regressionJql} AND labels NOT IN (${Array.from(REGRESSION_CATEGORY_LABELS).map((l) => `"${l}"`).join(", ")})`;
 
                 const regressionByCategory = [
                   { name: "Confirmed", value: uncategorizedConfirmedRegression.length, issues: uncategorizedConfirmedRegression, fill: "#7C3AED", jql: confirmedUncategorizedJql },
