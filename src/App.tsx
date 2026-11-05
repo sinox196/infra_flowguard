@@ -13441,13 +13441,13 @@ export default function App() {
 
             {view === "pi_planning_analysis" && (
               <PiPlanningAnalysis
-                piPlanningCustomIssues={piPlanningCustomIssuesActive}
-                piPlanningItRegressionIssues={piPlanningItRegressionIssuesActive}
-                piPlanningMtfRegressionIssues={piPlanningMtfRegressionIssuesActive}
-                piPlanningHwIssues={piPlanningHwIssuesActive}
-                piPlanningRdIssues={piPlanningRdIssuesActive}
-                piPlanningAndiSdkIssues={piPlanningAndiSdkIssuesActive}
-                piPlanningNoRegressionIssues={piPlanningNoRegressionIssuesActive}
+                piPlanningCustomIssues={piPlanningCustomIssues}
+                piPlanningItRegressionIssues={piPlanningItRegressionIssues}
+                piPlanningMtfRegressionIssues={piPlanningMtfRegressionIssues}
+                piPlanningHwIssues={piPlanningHwIssues}
+                piPlanningRdIssues={piPlanningRdIssues}
+                piPlanningAndiSdkIssues={piPlanningAndiSdkIssues}
+                piPlanningNoRegressionIssues={piPlanningNoRegressionIssues}
                 piPlanningCustomIssuesQ3={piPlanningCustomIssuesQ3}
                 piPlanningItRegressionIssuesQ3={piPlanningItRegressionIssuesQ3}
                 piPlanningMtfRegressionIssuesQ3={piPlanningMtfRegressionIssuesQ3}
@@ -13455,6 +13455,13 @@ export default function App() {
                 piPlanningRdIssuesQ3={piPlanningRdIssuesQ3}
                 piPlanningAndiSdkIssuesQ3={piPlanningAndiSdkIssuesQ3}
                 piPlanningNoRegressionIssuesQ3={piPlanningNoRegressionIssuesQ3}
+                piPlanningCustomIssuesQ4={piPlanningCustomIssuesQ4}
+                piPlanningItRegressionIssuesQ4={piPlanningItRegressionIssuesQ4}
+                piPlanningMtfRegressionIssuesQ4={piPlanningMtfRegressionIssuesQ4}
+                piPlanningHwIssuesQ4={piPlanningHwIssuesQ4}
+                piPlanningRdIssuesQ4={piPlanningRdIssuesQ4}
+                piPlanningAndiSdkIssuesQ4={piPlanningAndiSdkIssuesQ4}
+                piPlanningNoRegressionIssuesQ4={piPlanningNoRegressionIssuesQ4}
                 issueFeedback={issueFeedback}
                 updateFeedbackForIssue={(issueId, updates) =>
                   setIssueFeedback((prev) => ({
@@ -13470,21 +13477,40 @@ export default function App() {
                   }))
                 }
                 isLoading={
-                  isLoadingPiCustomActive ||
-                  isLoadingPiItRegressionActive ||
-                  isLoadingPiMtfRegressionActive ||
-                  isLoadingPiHwActive ||
-                  isLoadingPiRdActive ||
-                  isLoadingPiAndiSdkActive ||
-                  isLoadingPiNoRegressionActive
+                  isLoadingPiCustom ||
+                  isLoadingPiItRegression ||
+                  isLoadingPiMtfRegression ||
+                  isLoadingPiHw ||
+                  isLoadingPiRd ||
+                  isLoadingPiAndiSdk ||
+                  isLoadingPiNoRegression
+                }
+                isLoadingQ3={
+                  isLoadingPiCustomQ3 ||
+                  isLoadingPiItRegressionQ3 ||
+                  isLoadingPiMtfRegressionQ3 ||
+                  isLoadingPiHwQ3 ||
+                  isLoadingPiRdQ3 ||
+                  isLoadingPiAndiSdkQ3 ||
+                  isLoadingPiNoRegressionQ3
+                }
+                isLoadingQ4={
+                  isLoadingPiCustomQ4 ||
+                  isLoadingPiItRegressionQ4 ||
+                  isLoadingPiMtfRegressionQ4 ||
+                  isLoadingPiHwQ4 ||
+                  isLoadingPiRdQ4 ||
+                  isLoadingPiAndiSdkQ4 ||
+                  isLoadingPiNoRegressionQ4
                 }
               />
             )}
 
             {view === "rejection_analysis" && (
               <RejectionAnalysis
-                piPlanningRejectedIssues={piPlanningRejectedIssuesActive}
+                piPlanningRejectedIssues={piPlanningRejectedIssues}
                 piPlanningRejectedIssuesQ3={piPlanningRejectedIssuesQ3}
+                piPlanningRejectedIssuesQ4={piPlanningRejectedIssuesQ4}
                 issueFeedback={issueFeedback}
                 updateFeedbackForIssue={(issueId, updates) =>
                   setIssueFeedback((prev) => ({
@@ -13499,7 +13525,9 @@ export default function App() {
                     },
                   }))
                 }
-                isLoading={isLoadingPiRejectedActive}
+                isLoading={isLoadingPiRejected}
+                isLoadingQ3={isLoadingPiRejectedQ3}
+                isLoadingQ4={isLoadingPiRejectedQ4}
               />
             )}
 

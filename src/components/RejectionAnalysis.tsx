@@ -12,17 +12,23 @@ import { getJiraConfigUrl } from "../lib/utils";
 interface RejectionAnalysisProps {
   piPlanningRejectedIssues: JiraIssue[];
   piPlanningRejectedIssuesQ3: JiraIssue[];
+  piPlanningRejectedIssuesQ4: JiraIssue[];
   issueFeedback: Record<string, any>;
   updateFeedbackForIssue: (issueId: string, updates: any) => void;
   isLoading: boolean;
+  isLoadingQ3?: boolean;
+  isLoadingQ4?: boolean;
 }
 
 export const RejectionAnalysis: React.FC<RejectionAnalysisProps> = ({
   piPlanningRejectedIssues = [],
   piPlanningRejectedIssuesQ3 = [],
+  piPlanningRejectedIssuesQ4 = [],
   issueFeedback = {},
   updateFeedbackForIssue,
   isLoading = false,
+  isLoadingQ3 = false,
+  isLoadingQ4 = false,
 }) => {
   // Local UI filters state
   const [searchTerm, setSearchTerm] = useState("");
@@ -119,7 +125,40 @@ export const RejectionAnalysis: React.FC<RejectionAnalysisProps> = ({
     });
   }, [piPlanningRejectedIssuesQ3]);
 
-  const activeConsolidated = activeQuarter === "Q2" ? consolidatedTickets : consolidatedTicketsQ3;
+  // Q4 rejection consolidated
+  const consolidatedTicketsQ4 = useMemo(() => {
+    const list: Array<{
+      issue: JiraIssue;
+      resolution: string;
+      project: "TEF" | "HOPE" | "CIP" | string;
+    }> = [];
+
+    piPlanningRejectedIssuesQ4.forEach((issue) => {
+      if (!issue || !issue.key) return;
+
+      let project = "TEF";
+      if (issue.key.startsWith("HOPE-")) project = "HOPE";
+      else if (issue.key.startsWith("CIP-")) project = "CIP";
+      else project = issue.key.split("-")[0] || "TEF";
+
+      list.push({
+        issue,
+        resolution: issue.fields.resolution?.name || "Unresolved/Other",
+        project,
+      });
+    });
+
+    const seen = new Set<string>();
+    return list.filter((item) => {
+      if (seen.has(item.issue.id)) return false;
+      seen.add(item.issue.id);
+      return true;
+    });
+  }, [piPlanningRejectedIssuesQ4]);
+
+  const activeConsolidated =
+    activeQuarter === "Q2" ? consolidatedTickets : activeQuarter === "Q3" ? consolidatedTicketsQ3 : consolidatedTicketsQ4;
+  const isLoadingActive = activeQuarter === "Q2" ? isLoading : activeQuarter === "Q3" ? isLoadingQ3 : isLoadingQ4;
 
   // Extract all unique BUG Labels available from activeConsolidated
   const availableBugLabels = useMemo(() => {
@@ -444,20 +483,7 @@ export const RejectionAnalysis: React.FC<RejectionAnalysisProps> = ({
         </button>
       </div>
 
-      {activeQuarter === "Q4" ? (
-        <div className="flex flex-col items-center justify-center py-28 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl shadow-sm text-center animate-in fade-in duration-300">
-          <div className="w-16 h-16 bg-blue-50/50 dark:bg-slate-800 text-blue-500 dark:text-blue-400 rounded-2xl flex items-center justify-center mb-4 border border-blue-100/30 dark:border-slate-700">
-            <ClipboardList size={28} />
-          </div>
-          <h4 className="text-base font-bold text-slate-850 dark:text-slate-200 mb-1 animate-pulse">
-            Q4 Rejection metrics
-          </h4>
-          <p className="text-xs text-slate-400 dark:text-slate-500 max-w-xs mx-auto text-center font-medium">
-            Keep Q4 metrics empty for the moment.
-          </p>
-        </div>
-      ) : (
-        <>
+      <>
           {/* 1. TOP KPI DASHBOARD */}
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
             {/* Total Rejections Card */}
@@ -468,7 +494,7 @@ export const RejectionAnalysis: React.FC<RejectionAnalysisProps> = ({
                 </span>
                 <div className="flex items-baseline gap-1.5">
                   <h3 className="text-4xl font-black text-slate-805 dark:text-slate-100 tracking-tight">
-                    {isLoading ? <RefreshCw className="animate-spin text-indigo-500 inline h-8 w-8" /> : stats.totalCount}
+                    {isLoadingActive ? <RefreshCw className="animate-spin text-indigo-500 inline h-8 w-8" /> : stats.totalCount}
                   </h3>
                   <span className="text-xs text-slate-400 font-bold">in scope</span>
                 </div>
@@ -914,8 +940,7 @@ export const RejectionAnalysis: React.FC<RejectionAnalysisProps> = ({
               </div>
             )}
           </div>
-        </>
-      )}
+      </>
 
       {/* 4. MODAL DIALOG ANALYSIS ENTRY WORKSPACE */}
       {analyzingTicket && (
